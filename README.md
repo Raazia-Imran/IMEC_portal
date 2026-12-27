@@ -1,14 +1,14 @@
 # IMEC 2027 · Evaluation portal
 
-Staff portal for the [16th International Mechanical Engineering Conference](https://imec.neduet.edu.pk/), NED University, Karachi, 15–16 January 2027. The conference site handles public information. This app handles assigned evaluations and awards.
+Staff portal for the [16th International Mechanical Engineering Conference](https://imec.neduet.edu.pk/), NED University, Karachi, 15–16 January 2027. The conference site handles public information. This app handles assigned paper and poster evaluations.
 
 ## Access model
 
 | Account | Responsibilities | Restrictions |
 | --- | --- | --- |
-| Administrator | Set up staff, preview assigned work, reset staff passwords, control access, manage entries, rubrics and official reviewer marks, export rankings and present awards | Cannot submit scores or impersonate staff |
-| Session Handler | Evaluate assigned paper presentations and submit remarks | No posters, reviewer marks, rankings, account management or other people's evaluations |
-| Poster Evaluator | Evaluate assigned posters and submit remarks. Optional lab, exhibition and dashboard queues appear only when explicitly assigned | No paper scoring, staff directory, rankings or unassigned submissions |
+| Administrator | Set up staff, preview assigned work, reset staff passwords, control access, manage entries, rubrics and Excel results | Cannot submit scores or impersonate staff |
+| Session Handler (paper judge) | Evaluate assigned paper presentations and submit remarks | No posters, rankings, account management or other people's evaluations |
+| Poster Evaluator | Evaluate assigned posters and submit remarks. | No paper scoring, staff directory, rankings or unassigned submissions |
 
 One account has one role. The initial administrator is created once with a setup secret. Staff accounts start closed as a group. Closing access revokes staff sessions. Reopening requires fresh sign-in. A staff password reset ends that person's sessions. Passwords are set by the administrator, including via the users template. Deliver credentials privately and separately. There is no email integration or password retrieval. Use a unique password for each person. Treat account import files like passwords and securely dispose of temporary copies.
 
@@ -33,39 +33,26 @@ Copy .env.example to .env.local and paste the generated key into SETUP_TOKEN. Fo
 3. Set DATABASE_URL, a random SETUP_TOKEN generated as above and APP_ORIGIN equal to the exact HTTPS origin with no trailing slash. Do not set DEV_MEMORY. Deploy. First access creates imec_2027_state. Use the stable URL matching APP_ORIGIN.
 4. Create the administrator privately with the setup key, a unique username and a long password stored in a password manager. Remove SETUP_TOKEN and redeploy after setup. No administrator recovery email is configured.
 5. Verify security headers, cookie flags, cross-origin rejection, database backups and restoration on staging. Check the login throttle on campus Wi-Fi. Ten failures per IP within 15 minutes can affect people sharing the same network.
-6. Rehearse with representative data, concurrent devices and the actual event network. Test mobile scoring, server-side role checks, results CSV and projector fullscreen before live use.
+6. Rehearse on the event network with multiple devices. Check the exported workbook before sharing it.
 
 ## Event workflow
 
-1. Use Bulk Upload to download each CSV or Excel template. Import staff first, then papers and posters, then assignments. Projects and dashboards are optional. For individual entries use the related admin page.
-2. Keep codes as text, including leading zeros. Use UTF-8 CSV or a single visible XLSX sheet with the original template name. No spreadsheet formulas. Limit each file to 1 MiB and 2,000 rows, or 50 rows for accounts. Use smaller batches for long CSV fields that expand beyond the 1.5 MB JSON request limit.
-3. In Papers set the required reviewer count before entering scores. Preview each batch. Correct every flagged row and preview again. Confirmation rechecks the session, file and current data. The entire batch succeeds or nothing changes. Codes are case-insensitive within a submission type. Names may repeat. Usernames, assignment pairs and reviewer records must be unique. New assignments append. Use the assignment form to remove a person who has not scored.
-4. Check the two primary rubrics and any optional ones. Rubric imports replace existing criteria. Configure descriptions in Rubrics. Have organizers approve the weights, criteria, tie policy and evaluator count before opening access.
-5. Preview staff assignments in Users. Activate access from Dashboard. Each staff member selects an assigned entry, chooses a level for every criterion and confirms once. A submitted item disappears from that queue. The first score locks that rubric. Scored assignments cannot be removed.
-6. Enter official reviewer scores in Papers or import them. Check assignment counts before sharing results. Deactivate staff, refresh Results, export each category and use fullscreen before projecting. The administrator's paper leaderboard outside fullscreen shows all results.
-7. Keep database backups alongside exports. CSV rankings are not a database backup. The handover action deletes conference records, staff and scores after password and typed confirmation. Use only for clearing disposable rehearsal data.
+1. Under Bulk Upload download the CSV or Excel templates. Import users, then papers and posters, then assignments. Preserve codes as text. Use one visible sheet with its original name and no formulas. The file limit is 1 MiB and 2,000 rows, or 50 accounts. Preview each batch, resolve duplicate codes, usernames or assignments and confirm. A failed batch saves nothing.
+2. Set the paper and poster rubrics before scoring. Each locks after its first score. Under Users, preview assignments. Activate staff from Dashboard when ready.
+3. Each assigned judge selects one level per criterion and confirms once. Levels earn 0%, 25%, 50%, 75% or 100% of the criterion maximum. The mean of the assigned judges’ totals determines the result. For example, 80 and 91 give 85.50. Earlier reviewer marks are excluded. The server rounds half up to two decimals. Rounded ties share competition ranks (1, 1, 3).
+4. Both streams require at least one assignment and all assigned scores to rank. Check pending entries, close staff access, refresh Results and select Export Excel. The Papers and Posters sheets include ranks, codes, titles, counts, averages and status. Pending final scores stay blank.
+5. Under Users → Change Admin Password, enter the current password and confirm a different 12–256 character password. All sessions for that administrator end, including this browser. Sign back in with the same username. Staff sessions continue.
+6. **Prepare for client handover is an optional destructive reset.** It requires password and typed confirmation. It clears all conference data and staff accounts and resets rubrics, retaining the administrator and current session. Only use it when all records are disposable. Back up the database first.
 
 ## Import reference
 
-| Template | Columns or values |
+| Template | Columns |
 | --- | --- |
-| users | name, username, role, password. Use session_handler or poster_evaluator and 12–256 character passwords |
-| papers, posters, dashboards, lab_projects, course_projects | code, title |
-| projects | code, title, category. Use lab or course. Legacy two-column files default to lab |
-| paper_assignments | paper_code, chair_username. The legacy column holds the Session Handler username |
-| poster_assignments, project_assignments, dashboard_assignments | poster_code, project_code or dashboard_code followed by evaluator_username. Up to three per entry |
-| reviewer_scores | paper_code, reviewer_score, reviewer_maximum, reviewer_id. Blank maximum defaults to 100. Unique reviewer ID is required when more than one review is expected. Older two- and three-column files still work for one review |
-| paper_rubric, poster_rubric, project_rubric, course_project_rubric, dashboard_rubric | criterion, maximum. Supply 1–15 distinct criteria |
-
-## Reuse and scoring assumptions
-
-Adapted the existing conference portal's Node.js request handling, PostgreSQL transactions, Excel archive validation, rubric engine, reviewer normalization, awards controls and tests. Replaced the branding and role mapping. No legacy accounts, conference data, private keys or deployment configuration are included. The former chair is now Session Handler. Separate project and dashboard judge roles were consolidated under Poster Evaluator with independent assignments. The optional lab and exhibition rubrics use engineering design in place of the previous event-specific criterion.
-
-Performance levels award 0%, 25%, 50%, 75% or 100% of each maximum. Poster and optional category results average the submitted totals. In Papers, set 1–50 reviewers per paper (one by default) before entering any marks. The count applies across papers and locks with the first evaluation or review. Use a stable reviewer ID for each person. Reviewer scores are entered or imported by an administrator. Reviewers need no login.
-
-Each paper earns up to five points for mean presentation percentage and five for mean reviewer percentage. A reviewer contributes 100 × score / maximum. Each percentage has equal weight within its group. The final score out of 10 is the sum of the two unrounded group percentages divided by 20. For example, a 100% presentation and reviews of 9/10 and 16/20 yield (100 + 85) / 20 = 9.25. Displayed components are rounded independently. The final result uses decimal half-up rounding to two places. Rounded ties share competition rank (1, 1, 3), with codes ordering tied rows.
-
-All assigned handlers and all required reviewers must finish for a paper to rank. Partial poster and project averages are provisional until all assigned evaluators finish. Category reveal requires completion and administrator confirmation. Check the live assignment counts and refresh before presenting.
+| users | name, username, role, password |
+| papers, posters | code, title |
+| paper_assignments | paper_code, chair_username (session_handler) |
+| poster_assignments | poster_code, evaluator_username (poster_evaluator, up to three per poster) |
+| paper_rubric, poster_rubric | criterion, maximum (1–15 unique criteria) |
 
 ## Operational boundaries
 

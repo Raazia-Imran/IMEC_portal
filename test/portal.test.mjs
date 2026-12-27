@@ -13,7 +13,7 @@ let adminCookie,
   evaluatorCookie,
   evaluatorCSRF,
   paper,
-  project;
+  poster;
 async function call(payload, cookie = "", csrf = "", from = origin) {
   const response = await handle(
     new Request(origin + "/api/portal", {
@@ -171,7 +171,7 @@ test("complete conference workflow with authorization and concurrent duplicate p
       await call(
         {
           action: "save_item",
-          kind: "project",
+          kind: "poster",
           title: "IoT prototype",
           code: "PR-001",
           assigned: [evaluator.id],
@@ -199,7 +199,7 @@ test("complete conference workflow with authorization and concurrent duplicate p
   );
   s = (await call(null, adminCookie)).body;
   paper = s.papers[0];
-  project = s.projects[0];
+  poster = s.posters[0];
   const { transaction } = await import("../lib/store.js");
   const staleCookie = "imec_session=pre-activation-session";
   await transaction((d) => {
@@ -254,7 +254,7 @@ test("complete conference workflow with authorization and concurrent duplicate p
   const c = (await call(null, chairCookie)).body;
   chairCSRF = c.csrf;
   assert.equal(c.papers.length, 1);
-  assert.equal("projects" in c, false);
+  assert.equal("posters" in c, false);
   assert.equal("users" in c, false);
   assert.equal(
     (
@@ -277,8 +277,8 @@ test("complete conference workflow with authorization and concurrent duplicate p
       await call(
         {
           action: "score",
-          kind: "project",
-          id: project.id,
+          kind: "poster",
+          id: poster.id,
           levels: [4, 4, 4, 4],
         },
         chairCookie,
@@ -350,8 +350,8 @@ test("complete conference workflow with authorization and concurrent duplicate p
       await call(
         {
           action: "score",
-          kind: "project",
-          id: project.id,
+          kind: "poster",
+          id: poster.id,
           levels: [4, 4, 3, 2],
         },
         evaluatorCookie,
@@ -362,7 +362,7 @@ test("complete conference workflow with authorization and concurrent duplicate p
   );
   s = (await call(null, adminCookie)).body;
   assert.equal(s.results.paper[0].average, 67.5);
-  assert.equal(s.results.project[0].average, 81.25);
+  assert.equal(s.results.poster[0].average, 83.75);
   assert.equal(s.scores.length, 2);
   const deactivation = { action: "deactivate_staff_accounts" };
   assert.equal(
@@ -386,7 +386,7 @@ test("complete conference workflow with authorization and concurrent duplicate p
   const inactive = (await call(null, adminCookie)).body;
   assert.equal(inactive.staffAccountsActive, false);
   assert.equal(inactive.user.role, "admin");
-  for (const key of ["users", "papers", "projects", "scores", "rubrics"])
+  for (const key of ["users", "papers", "posters", "scores", "rubrics"])
     assert.deepEqual(inactive[key], s[key]);
   const oldChair = chairCookie,
     oldEvaluator = evaluatorCookie;
@@ -397,8 +397,8 @@ test("complete conference workflow with authorization and concurrent duplicate p
       await call(
         {
           action: "score",
-          kind: "project",
-          id: project.id,
+          kind: "poster",
+          id: poster.id,
           levels: [4, 4, 4, 4],
         },
         oldEvaluator,
@@ -625,7 +625,7 @@ test("Excel download and imports preserve the administrator workflow", async () 
     "EXCEL-OK",
     { richText: [{ text: "Rich " }, { text: "text" }] },
   ];
-  assert.equal((await upload("projects", papers.book)).status, 400);
+  assert.equal((await upload("posters", papers.book)).status, 400);
   const paperResult = await upload("papers", papers.book);
   assert.equal(paperResult.status, 200, JSON.stringify(paperResult.body));
   assert.equal(paperResult.body.report.accepted, 0);
@@ -663,11 +663,11 @@ test("Excel download and imports preserve the administrator workflow", async () 
       "session_handler",
       "strong-excel-password",
     ],
-    projects: ["EXCEL-PROJ", "Excel project", "course"],
+    posters: ["EXCEL-PROJ", "Excel poster"],
     paper_assignments: ["0007", "excel_chair"],
-    project_assignments: ["EXCEL-PROJ", "poster_evaluator"],
+    poster_assignments: ["EXCEL-PROJ", "poster_evaluator"],
     paper_rubric: ["Quality", 12.5],
-    project_rubric: ["Quality", 12.5],
+    poster_rubric: ["Quality", 12.5],
   };
   for (const [type, values] of Object.entries(examples)) {
     const { book, sheet } = await open(type);
@@ -678,51 +678,13 @@ test("Excel download and imports preserve the administrator workflow", async () 
       assert.match(response.body.report.errors[0], /locked/);
     else assert.deepEqual(response.body.report, { accepted: 1, errors: [] });
   }
-  for (const [type, category] of [
-    ["lab_projects", "lab"],
-    ["course_projects", "course"],
-  ]) {
-    const { book, sheet } = await open(type);
-    sheet.addRow(["EXCEL-" + category, "Category-specific Excel project"]);
-    assert.deepEqual((await upload(type, book)).body.report, {
-      accepted: 1,
-      errors: [],
-    });
-    const view = (await call(null, adminCookie)).body;
-    assert.equal(
-      view.projects.find((item) => item.code === "EXCEL-" + category).category,
-      category,
-    );
-  }
-  const { book: legacyProjects, sheet: legacySheet } = await open("projects");
-  legacySheet.getCell("C1").value = null;
-  legacySheet.addRow(["OLD-TEMPLATE", "Legacy Excel project"]);
-  assert.deepEqual((await upload("projects", legacyProjects)).body.report, {
-    accepted: 1,
-    errors: [],
-  });
-  const courseRubric = await open("course_project_rubric");
-  courseRubric.sheet.addRow(["Course outcomes", 35]);
-  assert.deepEqual(
-    (await upload("course_project_rubric", courseRubric.book)).body.report,
-    { accepted: 1, errors: [] },
-  );
   current = (await call(null, adminCookie)).body;
-  assert.equal(
-    current.projects.find((item) => item.code === "EXCEL-PROJ").category,
-    "course",
-  );
-  assert.equal(
-    current.projects.find((item) => item.code === "OLD-TEMPLATE").category,
-    "lab",
-  );
-  assert.equal(current.rubrics.course_project[0].name, "Course outcomes");
   assert.equal(
     current.papers.find((item) => item.code === "0007").chairs[0],
     current.users.find((user) => user.username === "excel_chair").id,
   );
   assert.equal(
-    current.projects.find((item) => item.code === "EXCEL-PROJ").evaluators
+    current.posters.find((item) => item.code === "EXCEL-PROJ").evaluators
       .length,
     1,
   );
@@ -774,186 +736,8 @@ test("handover still requires the admin password and retains the current adminis
   assert.equal(state.user.username, "admin");
   assert.equal(state.users.length, 1);
   assert.equal(state.staffAccountsActive, false);
-  for (const collection of ["papers", "projects", "scores"])
+  for (const collection of ["papers", "posters", "scores"])
     assert.equal(state[collection].length, 0);
   assert.deepEqual(state.rubrics, freshState().rubrics);
   assert.equal((await call(null, evaluatorCookie)).body.user, null);
-});
-
-test("lab and course scoring, rubric locks and award reveals are independent", async () => {
-  const { addItem, assignItem, publicState, saveRubric, submitScore } =
-    await import("../lib/domain.js");
-  const { readFile } = await import("node:fs/promises");
-  const { createContext, runInContext } = await import("node:vm");
-  const d = freshState();
-  const admin = { id: "admin", role: "admin" };
-  const judge = { id: "judge", role: "poster_evaluator" };
-  d.users.push(admin, judge);
-  delete d.rubrics.course_project;
-  saveRubric(d, {
-    kind: "project",
-    criteria: [{ name: "Lab prototype", max: 60 }],
-  });
-  assert.equal(
-    importCSV(d, { type: "projects", csv: "code,title\nL1,Lab entry" })
-      .accepted,
-    1,
-  );
-  const lab = d.projects[0];
-  delete lab.category;
-  assignItem(d, { kind: "project", id: lab.id, assigned: [judge.id] });
-  submitScore(d, { kind: "project", id: lab.id, levels: [3] }, judge);
-  assert.throws(
-    () =>
-      saveRubric(d, { kind: "project", criteria: [{ name: "New", max: 90 }] }),
-    /locked/,
-  );
-  assert.equal(
-    importCSV(d, {
-      type: "course_project_rubric",
-      csv: "criterion,maximum\nCourse outcomes,80\nDocumentation,20",
-    }).accepted,
-    2,
-  );
-  assert.equal(
-    importCSV(d, {
-      type: "projects",
-      csv: "code,title,category\nC1,Course entry,course\nC2,Bad entry,wrong",
-    }).accepted,
-    1,
-  );
-  const course = d.projects[1];
-  assignItem(d, {
-    kind: "project",
-    id: course.id,
-    assigned: [judge.id],
-    category: "lab",
-  });
-  assignItem(d, {
-    kind: "project",
-    id: course.id,
-    assigned: [judge.id],
-    category: "course",
-  });
-  assert.throws(
-    () =>
-      addItem(d, {
-        kind: "project",
-        code: "X",
-        title: "Bad",
-        category: "unknown",
-      }),
-    /Choose Lab/,
-  );
-  assert.throws(
-    () =>
-      submitScore(
-        d,
-        { kind: "project", id: course.id, category: "lab", levels: [4] },
-        judge,
-      ),
-    /changed/,
-  );
-  assert.throws(
-    () =>
-      submitScore(
-        d,
-        { kind: "project", id: course.id, category: "course", levels: [4] },
-        judge,
-      ),
-    /every criterion/,
-  );
-  submitScore(
-    d,
-    { kind: "project", id: course.id, category: "course", levels: [4, 2] },
-    judge,
-  );
-  assert.throws(
-    () =>
-      assignItem(d, {
-        kind: "project",
-        id: course.id,
-        assigned: [judge.id],
-        category: "lab",
-      }),
-    /after this project has been evaluated/,
-  );
-  assert.throws(
-    () =>
-      saveRubric(d, {
-        kind: "course_project",
-        criteria: [{ name: "New", max: 90 }],
-      }),
-    /locked/,
-  );
-  const view = publicState(d, admin);
-  assert.deepEqual(
-    view.results.project.map((r) => [r.category, r.average]),
-    [
-      ["course", 90],
-      ["lab", 45],
-    ],
-  );
-
-  const ui = await readFile(
-    new URL("../public/app.js", import.meta.url),
-    "utf8",
-  );
-  const context = createContext({
-    URL,
-    location: { href: "http://localhost/" },
-    view,
-    document: { querySelector: () => null, addEventListener() {} },
-    window: { addEventListener() {} },
-    fetch: () => new Promise(() => {}),
-  });
-  runInContext(ui, context);
-  for (const [type, category] of [
-    ["lab_projects", "lab"],
-    ["course_projects", "course"],
-  ]) {
-    const report = importCSV(d, {
-      type,
-      csv: "code,title\nCSV-" + category + ",Category-specific CSV project",
-    });
-    assert.deepEqual(report, { accepted: 1, errors: [] });
-    assert.equal(
-      d.projects.find((item) => item.code === "CSV-" + category).category,
-      category,
-    );
-    context.importType = type;
-    context.categoryKey = category;
-    const bulkPage = runInContext("bulkType=importType; bulk()", context);
-    const categoryName = runInContext(
-      "projectCategories[categoryKey]",
-      context,
-    );
-    assert.ok(bulkPage.includes("Every row goes into " + categoryName + "."));
-    assert.ok(bulkPage.includes("Columns: code, title."));
-    assert.ok(bulkPage.includes(categoryName + " rubric"));
-  }
-
-  const labReveal = runInContext(
-    "state=view; awardKind='project'; revealed.project=1; results()",
-    context,
-  );
-  assert.match(labReveal, /Lab entry/);
-  assert.match(labReveal, /45\.00<small> \/ 60/);
-  assert.doesNotMatch(labReveal, /Course entry/);
-  const courseReveal = runInContext(
-    "awardKind='course_project'; revealed.course_project=1; results()",
-    context,
-  );
-  assert.match(courseReveal, /Course entry/);
-  assert.match(courseReveal, /90\.00<small> \/ 100/);
-  assert.doesNotMatch(courseReveal, /Lab entry/);
-  const judgeView = publicState({ ...d, scores: [] }, judge);
-  context.judgeView = judgeView;
-  const courseForm = runInContext(
-    "state=judgeView; location.href='http://localhost/?item='+state.projects[1].id; evaluation()",
-    context,
-  );
-  assert.match(courseForm, /Course outcomes/);
-  assert.match(courseForm, /Documentation/);
-  assert.doesNotMatch(courseForm, /Lab prototype/);
 });

@@ -15,10 +15,8 @@ import {
   csvData,
   prepareHash,
   importRows,
-  saveReviewerScore,
-  savePolicy,
 } from "../lib/domain.js";
-import { excelRows, excelTemplate } from "../lib/workbook.js";
+import { resultsWorkbook, excelRows, excelTemplate } from "../lib/workbook.js";
 const secureEqual = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
@@ -241,8 +239,8 @@ function staffAccess(d, action) {
     : "Staff accounts are inactive. Session handlers and poster evaluators have been signed out.";
   return { body: { ok: true, message } };
 }
-async function handover(d, p, session, user, now) {
-  const key = "handover:" + user.id;
+async function sensitiveAction(d, p, session, user, now) {
+  const key = "reauth:" + user.id;
   if (d.attempts.filter((a) => a.key === key).length >= 5)
     return {
       status: 429,
@@ -250,7 +248,7 @@ async function handover(d, p, session, user, now) {
         error: "Too many password attempts. Try again in 15 minutes.",
       },
     };
-  if (p.confirmation !== "PREPARE FOR HANDOVER")
+  if (p.action === "prepare_handover" && p.confirmation !== "PREPARE FOR HANDOVER")
     throw new PortalError("Type PREPARE FOR HANDOVER exactly to confirm.");
   if (!(await verifyPassword(p.password, user.hash))) {
     d.attempts.push({ key, time: now });
@@ -258,6 +256,14 @@ async function handover(d, p, session, user, now) {
       status: 403,
       body: { error: "Administrator password is incorrect." },
     };
+  }
+  if (p.action === "change_admin_password") {
+    if (p.newPassword !== p.confirmPassword || p.newPassword === p.password)
+      throw new PortalError("Choose a different password and confirm it exactly.");
+    user.hash = await prepareHash(p.newPassword);
+    d.sessions = d.sessions.filter(s => s.uid !== user.id);
+    d.attempts = d.attempts.filter(a => a.key !== key);
+    return {cookie: sessionCookie("", true), body: {ok: true, message: "Password changed. Sign in again."}};
   }
   // Replace conference state while retaining only the authenticated administrator
   // and this session. The enclosing transaction also serializes in-flight scores.
@@ -291,13 +297,10 @@ async function adminAction(d, p, session, user, ctx) {
   ) {
     return staffAccess(d, action);
   }
-  if (action === "prepare_handover")
-    return handover(d, p, session, user, Date.now());
+  if (["prepare_handover","change_admin_password"].includes(action))
+    return sensitiveAction(d, p, session, user, Date.now());
   if (ctx.upload) return processImport(d, p, ctx.readOnly, ctx.prepared);
   switch (action) {
-    case "policy":
-      savePolicy(d, p);
-      break;
     case "preview_staff": {
       const staff = d.users.find((u) => u.id === p.id && u.role !== "admin");
       if (!staff) throw new PortalError("Select a staff account.");
@@ -322,11 +325,10 @@ async function adminAction(d, p, session, user, ctx) {
     case "rubric":
       saveRubric(d, p);
       break;
+    case "excel_results":
+      return {body:{workbook: await resultsWorkbook(publicState(d,user).results)}};
     case "excel_template":
       return { body: { ok: true, workbook: await excelTemplate(p.type) } };
-    case "save_reviewer_score":
-      saveReviewerScore(d, p);
-      break;
     default:
       throw new PortalError("Unknown action.");
   }
@@ -396,7 +398,7 @@ export async function handle(request) {
     const action = p.action;
     const readOnly =
       request.method === "GET" ||
-      ["preview_import", "excel_template", "preview_staff"].includes(action);
+      ["preview_import", "excel_results", "excel_template", "preview_staff"].includes(action);
     const upload = ["preview_import", "commit_import"].includes(action);
 
     const ctx = { request, p, rawCookie, upload, readOnly };
