@@ -7,6 +7,7 @@ Screenshots are saved to the path in UI_SCREENSHOTS (default /tmp/imec-ui).
 import json
 import os
 import shutil
+import secrets
 import socket
 import subprocess
 import time
@@ -17,7 +18,8 @@ from http.cookiejar import CookieJar
 from playwright.sync_api import sync_playwright
 
 ORIGIN = "http://127.0.0.1:4191"
-PASSWORD = "local-rehearsal-only"
+PASSWORD = secrets.token_urlsafe(24)
+SETUP_TOKEN = secrets.token_urlsafe(32)
 SIZES = [(320, 568), (360, 640), (375, 667), (390, 844), (414, 896),
          (430, 932), (480, 800), (600, 960), (667, 375), (768, 1024),
          (820, 1180), (844, 390), (1024, 768), (1280, 800), (1440, 900),
@@ -37,7 +39,7 @@ def prepare():
             return json.load(response)
 
     api({"action": "setup", "username": "local.admin", "password": PASSWORD,
-         "setupToken": "local-rehearsal-key"})
+         "setupToken": SETUP_TOKEN})
     api({"action": "login", "username": "local.admin", "password": PASSWORD})
     headers["X-CSRF-Token"] = api()["csrf"]
     for user, name, role in [
@@ -103,7 +105,7 @@ def main():
     env = os.environ.copy()
     for key in ("VERCEL", "NODE_ENV", "DATABASE_URL"):
         env.pop(key, None)
-    env.update(DEV_MEMORY="true", SETUP_TOKEN="local-rehearsal-key", PORT="4191", APP_ORIGIN=ORIGIN)
+    env.update(DEV_MEMORY="true", SETUP_TOKEN=SETUP_TOKEN, PORT="4191", APP_ORIGIN=ORIGIN)
     server = subprocess.Popen(["node","server.mjs"], env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
