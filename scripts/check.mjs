@@ -5,6 +5,9 @@ for (const file of [
   "lib/domain.js",
   "lib/workbook.js",
   "lib/store.js",
+  "lib/relational.js",
+  "scripts/migrate-relational.mjs",
+  "scripts/check-relational.mjs",
   "public/app.js",
   "server.mjs",
 ]) {

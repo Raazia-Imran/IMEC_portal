@@ -413,7 +413,7 @@ export async function handle(request) {
       readOnly,
       upload,
     );
-    const result = await transaction((d) => execute(d, ctx), readOnly);
+    const result = await transaction((d) => execute(d, ctx), readOnly, {score: action === "score"});
     if (result.cookie) headers["Set-Cookie"] = result.cookie;
     return respond(result.body, result.status || 200);
   } catch (e) {

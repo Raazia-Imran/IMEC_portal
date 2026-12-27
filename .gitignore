@@ -6,6 +6,7 @@ node_modules/
 *.csv
 *.xlsx
 *.sql
+!migrations/*.sql
 *.dump
 *.pem
 playwright-report/
