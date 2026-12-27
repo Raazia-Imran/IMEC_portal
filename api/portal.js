@@ -8,6 +8,7 @@ import {
   digest,
   addUser,
   addItem,
+  savePaperSession,
   assignItem,
   saveRubric,
   submitScore,
@@ -16,7 +17,7 @@ import {
   prepareHash,
   importRows,
 } from "../lib/domain.js";
-import { resultsWorkbook, excelRows, excelTemplate } from "../lib/workbook.js";
+import { credentialsWorkbook, resultsWorkbook, excelRows, excelTemplate } from "../lib/workbook.js";
 const secureEqual = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
@@ -60,11 +61,18 @@ async function readRequest(request) {
   return p;
 }
 async function hashAccounts(rows, hashes, readOnly) {
+  const generated = [];
   if (rows.length > 50)
     throw new PortalError("Import at most 50 user accounts per upload.");
   for (const row of rows) {
     if (row.error) continue;
-    const password = row.values[3];
+    let password = row.values[3];
+    if (password === "") {
+      if (!readOnly) password = randomBytes(24).toString("base64url");
+      hashes.set(row.number, readOnly ? "preview" : await prepareHash(password));
+      generated.push([row.values[0].trim(), row.values[1].trim(), row.values[2].trim(), readOnly ? "" : password]);
+      continue;
+    }
     if (
       typeof password === "string" &&
       password.length >= 12 &&
@@ -75,6 +83,7 @@ async function hashAccounts(rows, hashes, readOnly) {
         readOnly ? "preview" : await prepareHash(password),
       );
   }
+  return generated;
 }
 function identifyAdmin(d, request, rawCookie) {
   const session = d.sessions.find(
@@ -108,8 +117,8 @@ async function prepareMutation(request, rawCookie, p, readOnly, upload) {
   if (action === "commit_import" && !secureEqual(p.receipt, receipt))
     throw new PortalError("Preview this file before importing.", 409);
   const hashes = new Map();
-  if (p.type === "users") await hashAccounts(rows, hashes, readOnly);
-  return { rows, receipt, hashes };
+  const generated = p.type === "users" ? await hashAccounts(rows, hashes, readOnly) : [];
+  return { rows, receipt, hashes, generated };
 }
 async function prepareLogin(request, p) {
   // Verify without blocking scoring. Recheck both the throttle and the
@@ -276,16 +285,20 @@ async function sensitiveAction(d, p, session, user, now) {
     },
   };
 }
-function processImport(d, p, readOnly, { rows, hashes, receipt }) {
+async function processImport(d, p, readOnly, { rows, hashes, receipt, generated }) {
   const draft = structuredClone(d);
   const report = importRows(draft, p.type, rows, {
     hashes,
     preview: readOnly,
   });
   if (report.errors.length) report.accepted = 0;
-  else if (readOnly)
+  else if (readOnly) {
     Object.assign(report, { receipt, ready: rows.length, accepted: 0 });
-  else Object.assign(d, draft);
+    if (generated.length) report.generatedCount = generated.length;
+  } else {
+    if (generated.length) report.generatedWorkbook = await credentialsWorkbook(generated);
+    Object.assign(d, draft);
+  }
   return { body: { ok: true, report } };
 }
 async function adminAction(d, p, session, user, ctx) {
@@ -315,6 +328,9 @@ async function adminAction(d, p, session, user, ctx) {
     }
     case "create_user":
       addUser(d, p, preparedHash);
+      break;
+    case "save_session":
+      savePaperSession(d, p);
       break;
     case "save_item":
       addItem(d, p);

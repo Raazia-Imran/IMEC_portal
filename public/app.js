@@ -1,7 +1,6 @@
 const app = document.querySelector("#app"),
   account = document.querySelector("#account");
 let bulkType = "users",
-  queue = "poster",
   offset = 0,
   query = "";
 let state = null,
@@ -46,6 +45,9 @@ const templates = {
   poster_rubric: ["criterion", "maximum"],
   users: ["name", "username", "role", "password"],
   papers: ["code", "title"],
+  sessions: ["code", "title", "venue", "date", "start_time", "end_time"],
+  session_handlers: ["session_code", "handler_username"],
+  paper_sessions: ["paper_code", "session_code"],
   paper_assignments: ["paper_code", "chair_username"],
   paper_rubric: ["criterion", "maximum"],
 };
@@ -143,6 +145,7 @@ function renderAdmin(html) {
   const pages = [
     ["home", "Dashboard"],
     ["users", "Users"],
+    ["sessions", "Sessions"],
     ["papers", "Papers"],
     ["posters", "Posters"],
     ["bulk", "Bulk Upload"],
@@ -153,6 +156,7 @@ function renderAdmin(html) {
   html += `<nav class="module-nav" aria-label="Administration">${pages.map(([id, name]) => moduleLink(id, name)).join("")}</nav>`;
   if (page === "home") html += dashboard();
   if (page === "users") html += users();
+  if (page === "sessions") html += sessionsPage();
   if (["papers", "posters"].includes(page))
     html += items(page.slice(0, -1));
   if (page === "rubrics") html += rubrics();
@@ -162,6 +166,7 @@ function renderAdmin(html) {
 }
 function dashboardContent() {
   const stats = [
+    ["Sessions", state.paperSessions?.length ?? 0],
     ["Papers", state.papers.length],
     ["Posters", state.posters.length],
     ["Evaluations", state.scores.length],
@@ -171,10 +176,11 @@ function dashboardContent() {
     [
       "bulk",
       "Bulk upload",
-      "Import staff, submissions, assignments and rubrics from CSV or Excel.",
+      "Import staff, sessions, submissions, assignments and rubrics from CSV or Excel.",
     ],
     ["users", "People & access", "Create accounts or reset a staff password."],
-    ["papers", "Session handling", "Assign papers to session handlers who judge presentations."],
+    ["sessions", "Paper sessions", "Set the schedule, venue and session handlers."],
+    ["papers", "Research papers", "Add papers and place them in sessions."],
     [
       "posters",
       "Poster evaluations",
@@ -203,7 +209,7 @@ function users() {
       "People & roles",
       "Give each person access to the work assigned to them.",
     ) +
-    `<section class="panel"><details><summary>Change Admin Password</summary><form data-action="change_admin_password"><label>Current password<input required type="password" name="password" autocomplete="current-password"></label><label>New password<input required minlength="12" maxlength="256" type="password" name="newPassword" autocomplete="new-password"></label><label>Confirm new password<input required type="password" name="confirmPassword" autocomplete="new-password"></label><button>Change password and sign out on all devices</button><p class="form-error" role="alert"></p></form></details></section><div class="columns"><section class="panel"><h2>Create an account</h2><form data-action="create_user">${input("name", "Full name", "text", 'maxlength="120"')}${input("username", "Username", "text", 'minlength="3" maxlength="80" autocomplete="off"')}${input("password", "Password", "password", 'minlength="12" maxlength="256" autocomplete="new-password"')}<label>Role<select name="role"><option value="session_handler">Session Handler</option><option value="poster_evaluator">Poster Evaluator</option></select></label><p class="help">Use at least 12 characters. Share credentials privately with the account holder.</p><button>Create account</button><p class="form-error" role="alert"></p></form></section><section class="panel"><h2>Conference team <span class="pill">${state.users.length}</span></h2>${state.users.map((u) => teamMember(u)).join("")}</section></div>`
+    `<section class="panel"><details><summary>Change Admin Password</summary><form data-action="change_admin_password"><label>Current password<input required type="password" name="password" autocomplete="current-password"></label><label>New password<input required minlength="12" maxlength="256" type="password" name="newPassword" autocomplete="new-password"></label><label>Confirm new password<input required type="password" name="confirmPassword" autocomplete="new-password"></label><button>Change password and sign out on all devices</button><p class="form-error" role="alert"></p></form></details></section><div class="columns"><section class="panel"><h2>Create an account</h2><form data-action="create_user">${input("name", "Full name", "text", 'maxlength="120"')}${input("username", "Username", "text", 'minlength="3" maxlength="80" autocomplete="off"')}${input("password", "Password", "password", 'minlength="12" maxlength="256" autocomplete="new-password"')}<button type="button" class="secondary small" data-act="generate-password">Generate secure password</button><label>Role<select name="role"><option value="session_handler">Session Handler</option><option value="poster_evaluator">Poster Evaluator</option></select></label><p class="help">Use at least 12 characters. Share credentials privately with the account holder. Copy generated passwords before saving.</p><button>Create account</button><p class="form-error" role="alert"></p></form></section><section class="panel"><h2>Conference team <span class="pill">${state.users.length}</span></h2>${state.users.map((u) => teamMember(u)).join("")}</section></div>`
   );
 }
 function staffChecks(kind, assigned = []) {
@@ -218,8 +224,42 @@ function staffChecks(kind, assigned = []) {
         roleName(staffRole(kind)) +
         " accounts in Users to assign staff.</p>";
 }
-function scoreKind(kind, row) {
-  return kind;
+const sessionField = (name, label, value, type = "text", extra = "") =>
+  `<label>${label}<input name="${name}" type="${type}" value="${htmlText(value)}" required ${extra}></label>`;
+function sessionSelect(id = "") {
+  const options = (state.paperSessions ?? []).map(s =>
+    `<option value="${htmlText(s.id)}" ${id === s.id ? "selected" : ""}>${htmlText(s.code)} — ${htmlText(s.title)}</option>`).join("");
+  return `<label>Paper session<select name="sessionId"><option value="">Unscheduled</option>${options}</select></label>`;
+}
+function sessionSchedule(s) {
+  return `<p class="session-schedule"><strong>${htmlText(s.venue)}</strong> · ${htmlText(s.date)} · ${htmlText(s.startTime)}–${htmlText(s.endTime)} (PKT)</p>`;
+}
+function sessionForm(s = {}) {
+  return `<form data-action="save_session" ${s.id ? `data-id="${htmlText(s.id)}"` : ""}><div class="form-grid">
+    ${sessionField("code", "Session code", s.code, "text", 'maxlength="80" placeholder="S01"')}
+    ${sessionField("title", "Session title", s.title, "text", 'maxlength="200"')}
+    ${sessionField("venue", "Venue / room", s.venue, "text", 'maxlength="200"')}
+    ${sessionField("date", "Date (Pakistan time)", s.date, "date")}
+    ${sessionField("startTime", "Start time (PKT)", s.startTime, "time")}
+    ${sessionField("endTime", "End time (PKT)", s.endTime, "time")}
+    </div>${staffChecks("paper", s.handlers ?? [])}<button>${s.id ? "Save session" : "Create session"}</button><p class="form-error" role="alert"></p></form>`;
+}
+function adminSession(s) {
+  const papers = state.papers.filter(p => p.sessionId === s.id);
+  const handlers = state.users.filter(u => s.handlers.includes(u.id));
+  const paperRows = papers.map(p => {
+    const result = state.results.paper.find(r => r.id === p.id);
+    return `<tr><td>${htmlText(p.code)}</td><td>${htmlText(p.title)}</td><td>${result.count} / ${result.assigned}</td></tr>`;
+  }).join("");
+  return `<section class="panel"><div class="section-head"><div><span class="code">${htmlText(s.code)}</span><h2>${htmlText(s.title)}</h2>${sessionSchedule(s)}</div><span class="pill">${papers.length} papers</span></div>
+    <p><strong>Session handlers</strong> · ${handlers.map(u => htmlText(u.name)).join(", ") || "None assigned"}</p>
+    <div class="table-scroll"><table><thead><tr><th>Paper code</th><th>Title</th><th>Judges finished</th></tr></thead><tbody>${paperRows || '<tr><td colspan="3">No papers scheduled. Add papers on the Papers page.</td></tr>'}</tbody></table></div>
+    <details><summary>Edit session and handlers</summary>${sessionForm(s)}</details></section>`;
+}
+function sessionsPage() {
+  return heading("Paper sessions", "Create the schedule and assign session handlers. Each handler can mark every paper in their assigned sessions.") +
+    `<section class="panel"><h2>Create a session</h2>${sessionForm()}</section>` +
+    ((state.paperSessions ?? []).map(adminSession).join("") || empty("No sessions created yet."));
 }
 function items(kind) {
   const all = state.results[kind],
@@ -232,9 +272,9 @@ function items(kind) {
       {
         paper: "Research papers",
       }[kind] ?? streamLabels[kind],
-      "Create submissions, assign staff and track evaluation progress.",
+      kind === "paper" ? "Add papers and schedule them into sessions. Judges are assigned on the Sessions page." : "Create submissions, assign staff and track evaluation progress.",
     ) +
-    `<section class="panel"><h2>Add a ${kind}</h2><form data-action="save_item" data-kind="${kind}"><div class="form-grid">${input("code", "Submission code", "text", submissionAttributes(kind))}${input("title", "Submission title", "text", 'maxlength="500"')}</div>${staffChecks(kind)}<button>Add ${kind}</button><p class="form-error" role="alert"></p></form></section><section class="panel"><div class="section-head"><h2>Assignments & progress <span class="pill">${filtered.length}</span></h2><button class="secondary small" data-act="export" data-kind="${kind}">Export Excel</button></div><form data-action="search"><label>Find by code or title<input type="search" name="term" value="${htmlText(query)}"></label><div class="actions"><button>Search</button><button type="button" class="secondary" data-act="clear">Clear</button><button type="button" class="secondary" data-act="prev" ${offset ? "" : "disabled"}>Previous</button><span>Page ${offset / 20 + 1} of ${Math.ceil(filtered.length / 20) || 1}</span><button type="button" class="secondary" data-act="next" ${offset + 20 >= filtered.length ? "disabled" : ""}>Next</button></div></form>${rows.length ? assignmentTable(rows, kind) : empty(noMatches(kind))}</section>`
+    `<section class="panel"><h2>Add a ${kind}</h2><form data-action="save_item" data-kind="${kind}"><div class="form-grid">${input("code", "Submission code", "text", submissionAttributes(kind))}${input("title", "Submission title", "text", 'maxlength="500"')}</div>${kind === "paper" ? sessionSelect() : staffChecks(kind)}<button>Add ${kind}</button><p class="form-error" role="alert"></p></form></section><section class="panel"><div class="section-head"><h2>Assignments & progress <span class="pill">${filtered.length}</span></h2><button class="secondary small" data-act="export" data-kind="${kind}">Export Excel</button></div><form data-action="search"><label>Find by code or title<input type="search" name="term" value="${htmlText(query)}"></label><div class="actions"><button>Search</button><button type="button" class="secondary" data-act="clear">Clear</button><button type="button" class="secondary" data-act="prev" ${offset ? "" : "disabled"}>Previous</button><span>Page ${offset / 20 + 1} of ${Math.ceil(filtered.length / 20) || 1}</span><button type="button" class="secondary" data-act="next" ${offset + 20 >= filtered.length ? "disabled" : ""}>Next</button></div></form>${rows.length ? assignmentTable(rows, kind) : empty(noMatches(kind))}</section>`
   );
 }
 function maximum(kind) {
@@ -242,7 +282,7 @@ function maximum(kind) {
 }
 function rubricEditor(kind, criteria) {
   const locked = state.results[kind].some((row) => row.count > 0);
-  return `<section class="panel"><div class="section-head"><div><h2>${streamLabels[kind]} rubric</h2><p>${locked ? "Locked - evaluations have started." : "Five performance levels: 0%, 25%, 50%, 75% and 100% of each maximum."}</p></div><span class="pill">${criteria.reduce((a, c) => a + Number(c.max || 0), 0)} marks</span></div><form data-action="rubric" data-kind="${kind}"><fieldset ${locked ? "disabled" : ""}>${criteria.map((c, i) => criterionEditor(i, c, criteria, kind)).join("")}<div class="actions"><button>Save rubric</button><button type="button" class="secondary" data-act="add-criterion" data-kind="${kind}" ${criteria.length >= 15 ? "disabled" : ""}>+ Add criterion</button></div></fieldset><p class="form-error" role="alert"></p></form></section>`;
+  return `<section class="panel"><div class="section-head"><div><h2>${streamLabels[kind]} rubric</h2><p>${locked ? "Locked - evaluations have started." : kind === "paper" ? "Paper judges enter exact marks within each criterion maximum. Descriptions provide optional guidance." : "Five performance levels: 0%, 25%, 50%, 75% and 100% of each maximum."}</p></div><span class="pill">${criteria.reduce((a, c) => a + Number(c.max || 0), 0)} marks</span></div><form data-action="rubric" data-kind="${kind}"><fieldset ${locked ? "disabled" : ""}>${criteria.map((c, i) => criterionEditor(i, c, criteria, kind)).join("")}<div class="actions"><button>Save rubric</button><button type="button" class="secondary" data-act="add-criterion" data-kind="${kind}" ${criteria.length >= 15 ? "disabled" : ""}>+ Add criterion</button></div></fieldset><p class="form-error" role="alert"></p></form></section>`;
 }
 function rubrics() {
   return (
@@ -266,6 +306,9 @@ const bulkGroups = [
     [
       ["users", "User accounts"],
       ["papers", "Research papers"],
+      ["sessions", "Paper sessions"],
+      ["session_handlers", "Session handler assignments"],
+      ["paper_sessions", "Papers in sessions"],
     ],
   ],
   [
@@ -279,7 +322,7 @@ const bulkGroups = [
   [
     "Assignments",
     [
-      ["paper_assignments", "Paper assignments"],
+      ["paper_assignments", "Legacy unscheduled paper assignments"],
     ],
   ],
   [
@@ -292,11 +335,14 @@ const bulkGroups = [
 function bulkInstructions(type) {
   const details = {
     users:
-      "Up to 50 accounts. Use session_handler or poster_evaluator. Passwords must contain 12-256 characters.",
+      "Up to 50 accounts. Use session_handler or poster_evaluator. Enter a 12–256 character password or leave it blank to generate one automatically. Download the generated credentials privately after import.",
     poster_rubric: "Accepted rows replace the poster rubric.",
+    sessions: "Use YYYY-MM-DD dates and HH:MM (24-hour Pakistan time) as text. Venue and handler time conflicts are rejected.",
+    session_handlers: "Assign a session_handler username to an existing session code.",
+    paper_sessions: "Schedule an existing paper into one session. Assign session handlers before scheduling scored papers.",
   };
   if (type === "paper_assignments")
-    return "Columns: paper_code, chair_username. Enter the Session Handler username in chair_username.";
+    return "Columns: paper_code, chair_username. For legacy unscheduled papers only. Use session_handler username in chair_username.";
   return (
     "Columns: " + templates[type].join(", ") + ". " + (details[type] ?? "")
   );
@@ -307,45 +353,61 @@ function bulk() {
       "Bulk upload",
       "Preview every row before saving. If a row fails, nothing is imported.",
     ) +
-    `<section class="panel"><h2>Bulk upload / import</h2><div class="workflow"><b>Recommended order</b><p>Create staff first, then submissions and assignments. Check rubrics before opening access.</p></div><form data-action="import"><label>Data to import<select name="type" id="importType">${bulkGroups.map(([label, options]) => importGroup(label, options)).join("")}</select></label><button type="button" class="secondary" data-act="template">Excel template</button><button type="button" class="secondary" data-act="csv">CSV template</button><label>Completed file<input name="file" type="file" accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label><p id="importHelp" class="help" aria-live="polite">${htmlText(bulkInstructions(bulkType))}</p><p class="help">CSV or Excel (.xlsx) | Maximum 1 MB / 2,000 data rows.</p><button id="importSubmit">Preview import</button><p class="form-error" role="alert"></p></form><div id="importReport" aria-live="polite"></div></section>`
+    `<section class="panel"><h2>Bulk upload / import</h2><div class="workflow"><b>Recommended order</b><p>Create staff, then sessions and submissions. Assign handlers to sessions, then papers to sessions. Check rubrics before opening access.</p></div><form data-action="import"><label>Data to import<select name="type" id="importType">${bulkGroups.map(([label, options]) => importGroup(label, options)).join("")}</select></label><button type="button" class="secondary" data-act="template">Excel template</button><button type="button" class="secondary" data-act="csv">CSV template</button><label>Completed file<input name="file" type="file" accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label><p id="importHelp" class="help" aria-live="polite">${htmlText(bulkInstructions(bulkType))}</p><p class="help">CSV or Excel (.xlsx) | Maximum 1 MB / 2,000 data rows.</p><button id="importSubmit">Preview import</button><p class="form-error" role="alert"></p></form><div id="importReport" aria-live="polite"></div></section>`
   );
 }
 function results() {
   return heading("Results", "Only completed entries receive a rank.") +
     '<button data-act="export">Export Excel</button>' +
     ["paper", "poster"].map(kind => {
-      const rows = state.results[kind].map(r => `<tr><td>${r.rank ?? "—"}</td><td>${htmlText(r.code)}</td><td>${htmlText(r.title)}</td><td>${r.count} / ${r.assigned}</td><td>${r.complete ? r.average.toFixed(2) : "Pending"}</td></tr>`).join("");
-      return `<section class="panel"><h2>${streamLabels[kind]}s</h2><div class="table-scroll"><table><thead><tr><th>Rank</th><th>Code</th><th>Title</th><th>Submitted / assigned</th><th>Average / ${maximum(kind)}</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No submissions</td></tr>'}</tbody></table></div></section>`;
+      const rows = state.results[kind].map(r => `<tr><td>${r.rank ?? "—"}</td><td>${htmlText(r.code)}</td><td>${htmlText(r.title)}</td>${kind === "paper" ? `<td>${htmlText(r.session?.code ?? "Unscheduled")}</td>` : ""}<td>${r.count} / ${r.assigned}</td><td>${r.complete ? r.average.toFixed(2) : "Pending"}</td></tr>`).join("");
+      return `<section class="panel"><h2>${streamLabels[kind]}s</h2><div class="table-scroll"><table><thead><tr><th>Rank</th><th>Code</th><th>Title</th>${kind === "paper" ? "<th>Session</th>" : ""}<th>Submitted / assigned</th><th>Average / ${maximum(kind)}</th></tr></thead><tbody>${rows || `<tr><td colspan="${kind === "paper" ? 6 : 5}">No submissions</td></tr>`}</tbody></table></div></section>`;
     }).join("");
 }
+function handlerGroups(view) {
+  const sessions = (view.paperSessions ?? []).map(session => ({
+    session, papers: (view.papers ?? []).filter(p => p.sessionId === session.id),
+  }));
+  const unscheduled = (view.papers ?? []).filter(p => !p.sessionId);
+  if (unscheduled.length) sessions.push({session: null, papers: unscheduled});
+  return sessions;
+}
+function handlerPaperRow(paper, view, chosen, readOnly) {
+  const score = view.scores.find(s => s.kind === "paper" && s.item_id === paper.id);
+  const total = score?.marks.reduce((sum, mark) => sum + mark, 0);
+  const status = score ? `Submitted · ${Number(total.toFixed(2))} marks` : "Pending";
+  return `<tr><td><small class="code">${htmlText(paper.code)}</small></td><td>${htmlText(paper.title)}</td><td>${status}</td>${readOnly ? "" : `<td>${score ? "Complete" : `<button type="button" class="secondary small" data-act="mark-paper" data-id="${htmlText(paper.id)}" ${chosen?.id === paper.id ? 'aria-current="true"' : ""}>Enter marks</button>`}</td>`}</tr>`;
+}
+function handlerSession(group, view, chosen, readOnly = false) {
+  const {session, papers} = group;
+  const completed = papers.filter(p => view.scores.some(s => s.kind === "paper" && s.item_id === p.id)).length;
+  return `<section class="panel"><div class="section-head"><div>${session ? `<span class="code">${htmlText(session.code)}</span><h2>${htmlText(session.title)}</h2>${sessionSchedule(session)}` : '<h2>Unscheduled papers</h2><p>Ask the administrator to confirm the venue and time.</p>'}</div><span class="pill">${completed} / ${papers.length} marked</span></div>
+    <div class="table-scroll"><table><thead><tr><th>Paper code</th><th>Title</th><th>Status</th>${readOnly ? "" : "<th>Marks</th>"}</tr></thead><tbody>${papers.map(p => handlerPaperRow(p, view, chosen, readOnly)).join("") || `<tr><td colspan="${readOnly ? 3 : 4}">No papers assigned to this session yet.</td></tr>`}</tbody></table></div>
+    ${!readOnly && papers.some(p => p.id === chosen?.id) ? paperScorePanel(chosen) : ""}</section>`;
+}
+function paperScorePanel(paper) {
+  return `<div class="paper-score" id="paperScore"><h3 tabindex="-1" id="paperScoreHeading">Enter marks · ${htmlText(paper.code)}</h3><p>${htmlText(paper.title)}</p><form data-action="score" data-kind="paper" data-id="${htmlText(paper.id)}" data-confirm="Submit these final marks? You cannot change them afterwards.">
+  <div class="form-grid">${state.rubrics.paper.map((criterion,i) => `<label>${htmlText(criterion.name)} (max ${criterion.max})<input type="number" name="mark-${i}" min="0" max="${criterion.max}" step="0.01" required inputmode="decimal" data-paper-mark></label>`).join("")}</div>
+  <div class="rubric-total">Current score: <strong id="matrixTotal">0</strong> / ${maximum("paper")}</div>
+  <details><summary>Rubric guidance</summary>${state.rubrics.paper.map(c => `<h4>${htmlText(c.name)}</h4><ul>${levels.map((level,i) => `<li>${level}: ${htmlText(c.descriptions?.[i] || defaults[i])}</li>`).join("")}</ul>`).join("")}</details>
+  <label>Remarks (optional)<textarea name="remarks" maxlength="1500" rows="3"></textarea></label><button>Submit evaluation</button><p class="form-error" role="alert"></p></form></div>`;
+}
+function handlerEvaluation() {
+  const groups = handlerGroups(state);
+  const pending = groups.flatMap(g => g.papers).filter(p => !state.scores.some(s => s.kind === "paper" && s.item_id === p.id));
+  const chosen = pending.find(p => p.id === new URL(location.href).searchParams.get("item")) || pending[0];
+  return heading("My paper sessions", "Pakistan Standard Time (PKT). Select a paper in your assigned session to enter its marks.") +
+    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${(state.papers ?? []).length - pending.length}</strong><span>Completed</span></div></div>` +
+    (groups.map(g => handlerSession(g, state, chosen)).join("") || empty("No paper sessions are assigned to you yet."));
+}
 function evaluation() {
-  const available = ["poster"].filter(
-    (k) => state[plural(k)]?.length,
-  );
-  const preferred = available.includes(queue)
-    ? queue
-    : available[0] || "poster";
-  const kind = state.user.role === "session_handler" ? "paper" : preferred,
-    items = state[plural(kind)] || [],
-    scored = new Set(state.scores.map((s) => s.item_id)),
-    pending = items.filter((i) => !scored.has(i.id));
-  const chosen =
-    pending.find(
-      (i) => i.id === new URL(location.href).searchParams.get("item"),
-    ) || pending[0];
-  const rubric = kind;
-  return (
-    (available.length > 1
-      ? `<nav class="module-nav">${available.map((k) => queueButton(k, kind)).join("")}</nav>`
-      : "") +
-    heading(
-      {
-        paper: "Paper presentation evaluation",
-      }[kind] ?? streamLabels[kind] + " evaluation",
-      "Choose an assigned submission and rate each criterion. Each evaluation is submitted once.",
-    ) +
-    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${items.length - pending.length}</strong><span>Completed</span></div></div>${!chosen ? emptyQueue(kind) : scorePanel(pending, chosen, kind, rubric)}`
-  );
+  if (state.user.role === "session_handler") return handlerEvaluation();
+  const kind = "poster", items = state.posters ?? [];
+  const scored = new Set(state.scores.map(s => s.item_id));
+  const pending = items.filter(i => !scored.has(i.id));
+  const chosen = pending.find(i => i.id === new URL(location.href).searchParams.get("item")) || pending[0];
+  return heading("Poster evaluation", "Choose an assigned submission and rate each criterion. Each evaluation is submitted once.") +
+    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${items.length - pending.length}</strong><span>Completed</span></div></div>${!chosen ? emptyQueue(kind) : scorePanel(pending, chosen, kind, kind)}`;
 }
 function readCriteria(form) {
   return [...form.querySelectorAll(".rubric-edit-row")].map((_, i) => ({
@@ -400,7 +462,7 @@ async function previewAssignments(button) {
   });
   const dialog = document.createElement("dialog");
   dialog.innerHTML = `<button autofocus data-act="close">Back to admin</button><h2>Read-only preview · ${htmlText(view.user.name)}</h2>${
-    ["paper", "poster"]
+    view.user.role === "session_handler" ? handlerGroups(view).map(g => handlerSession(g, view, null, true)).join("") || "No assignments" : ["poster"]
       .filter((k) => view[plural(k)]?.length)
       .map((k) => previewGroup(k, view))
       .join("") || "No assignments"
@@ -414,7 +476,6 @@ async function signOut() {
   page = "home";
   query = "";
   offset = 0;
-  queue = "poster";
   await api({
     action: "logout",
   });
@@ -452,9 +513,19 @@ function editCriteria(button, act) {
 }
 async function navigation(button, act) {
   if (act === "close") return button.closest("dialog").close();
-  if (act === "queue") {
-    queue = button.dataset.kind;
+  if (act === "mark-paper") {
+    history.replaceState({}, "", `?item=${encodeURIComponent(button.dataset.id)}`);
     render();
+    document.querySelector("#paperScoreHeading")?.focus();
+    return;
+  }
+  if (act === "generate-password") {
+    const form = button.closest("form");
+    const field = form.elements.password;
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    field.value = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    field.type = "text";
+    field.select();
     return;
   }
   if (act === "csv") return download(bulkType + ".csv", [templates[bulkType]]);
@@ -531,11 +602,20 @@ document.addEventListener("change", (e) => {
         .toFixed(4),
     );
 });
+document.addEventListener("input", e => {
+  if (!e.target.matches("[data-paper-mark]")) return;
+  const sum = [...e.target.form.querySelectorAll("[data-paper-mark]")].reduce((n,input) => n + (Number(input.value) || 0), 0);
+  document.querySelector("#matrixTotal").textContent = Number(sum.toFixed(2));
+});
 function showImportReport(type, result) {
   const report = document.querySelector("#importReport");
   if (!report || bulkType !== type) return;
   report.innerHTML = `<div class="${result.errors.length ? "alert" : "success"}"><b>${result.accepted} accepted | ${result.errors.length} rejected</b>
-    ${result.errors.map((err) => importError(err)).join("")}</div>`;
+    ${result.errors.map((err) => importError(err)).join("")}</div>${result.generatedWorkbook ? '<p class="help">Save this confidential workbook now. Generated passwords cannot be retrieved again after leaving this page.</p><button type="button" id="generatedCredentials">Download generated passwords</button>' : ""}`;
+  if (result.generatedWorkbook) {
+    report.querySelector("#generatedCredentials").addEventListener("click", () =>
+      downloadWorkbook("IMEC-generated-passwords.xlsx", result.generatedWorkbook));
+  }
 }
 async function previewFile(form, fd, p, submit) {
   const file = fd.get("file");
@@ -571,7 +651,7 @@ async function previewFile(form, fd, p, submit) {
   const replacement = p.type.endsWith("_rubric")
     ? " · Replaces this rubric"
     : "";
-  target.innerHTML = `<div class="${report.errors.length ? "alert" : "success"}"><b>${report.errors.length ? "Nothing saved. Correct the rows below and preview again." : report.ready + " rows ready to import" + replacement}</b>
+  target.innerHTML = `<div class="${report.errors.length ? "alert" : "success"}"><b>${report.errors.length ? "Nothing saved. Correct the rows below and preview again." : report.ready + " rows ready to import" + replacement + (report.generatedCount ? " · " + report.generatedCount + " passwords will be generated" : "")}</b>
       ${report.errors.map((err) => previewError(err)).join("")}
       ${report.errors.length ? "" : confirmImportButton()}</div>`;
   target
@@ -581,6 +661,7 @@ async function previewFile(form, fd, p, submit) {
       button.disabled = true;
       try {
         const result = await api(p);
+        if (result.report.generatedWorkbook) downloadWorkbook("IMEC-generated-passwords.xlsx", result.report.generatedWorkbook);
         await load();
         showImportReport(p.type, result.report);
       } catch (err) {
@@ -599,12 +680,16 @@ function formPayload(form) {
     };
   if (form.dataset.kind) p.kind = form.dataset.kind;
   if (form.dataset.id) p.id = form.dataset.id;
-  if (["save_item", "assign"].includes(action))
+  if (["save_item", "assign", "save_session"].includes(action))
     p.assigned = fd.getAll("assigned");
   if (action === "rubric") p.criteria = readCriteria(form);
   if (action === "score") {
     p.rubric = state.rubrics[p.kind];
-    p.levels = [...form.querySelectorAll(".evaluation-matrix tbody tr")].map(
+    if (p.kind === "paper") p.marks = p.rubric.map((_,i) => {
+      const value = fd.get(`mark-${i}`);
+      return typeof value === "string" && value.trim() ? Number(value) : null;
+    });
+    else p.levels = [...form.querySelectorAll(".evaluation-matrix tbody tr")].map(
       (_, i) => Number(fd.get(`level-${i}`)),
     );
   }
@@ -665,7 +750,7 @@ function staffAccessPanel() {
 function dashboard() {
   return (
     dashboardContent() +
-    `<section class="panel" aria-labelledby="handoverHeading"><details><summary id="handoverHeading"><strong>Reset all conference data (optional handover)</strong></summary><p>Use this after testing. This permanently removes <b>all</b> papers, posters, assignments, evaluations, and other user accounts. It restores the default rubrics. Only your current administrator account and this session remain.</p><p>Export any results you need before continuing. This cannot be undone from the portal.</p><ul><li>Other accounts to remove: ${state.users.length - 1}</li><li>Papers: ${state.papers.length} | Posters: ${state.posters.length}</li><li>Evaluations: ${state.scores.length}</li><li>Administrator retained: <b>${htmlText(state.user.username)}</b></li></ul><form data-action="prepare_handover"><label>Your current administrator password<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label><label>Type PREPARE FOR HANDOVER to confirm<input name="confirmation" autocomplete="off" spellcheck="false" required pattern="PREPARE FOR HANDOVER" placeholder="PREPARE FOR HANDOVER"></label><button>Clear conference data and prepare handover</button><p class="form-error" role="alert"></p></form></details></section>`
+    `<section class="panel" aria-labelledby="handoverHeading"><details><summary id="handoverHeading"><strong>Reset all conference data (optional handover)</strong></summary><p>Use this after testing. This permanently removes <b>all</b> sessions, papers, posters, assignments, evaluations, and other user accounts. It restores the default rubrics. Only your current administrator account and this session remain.</p><p>Export any results you need before continuing. This cannot be undone from the portal.</p><ul><li>Other accounts to remove: ${state.users.length - 1}</li><li>Sessions: ${state.paperSessions?.length ?? 0} | Papers: ${state.papers.length} | Posters: ${state.posters.length}</li><li>Evaluations: ${state.scores.length}</li><li>Administrator retained: <b>${htmlText(state.user.username)}</b></li></ul><form data-action="prepare_handover"><label>Your current administrator password<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label><label>Type PREPARE FOR HANDOVER to confirm<input name="confirmation" autocomplete="off" spellcheck="false" required pattern="PREPARE FOR HANDOVER" placeholder="PREPARE FOR HANDOVER"></label><button>Clear conference data and prepare handover</button><p class="form-error" role="alert"></p></form></details></section>`
   );
 }
 function loginAttributes() {
@@ -681,7 +766,7 @@ function toolkitLink(id, i, title, desc) {
   return `<a href="?page=${id}" data-page="${id}"><span class="card-number">0${i + 1}</span><h3>${title}</h3><p>${desc}</p></a>`;
 }
 function passwordActions(u) {
-  return `<button class="secondary small" data-act="preview" data-id="${u.id}">Preview assignments</button><details><summary>Reset password for ${htmlText(u.username)}</summary><form data-action="reset_password" data-id="${u.id}" data-confirm="Reset this password and sign the user out?">${input("password", "New password", "password", 'minlength="12" maxlength="256" autocomplete="new-password"')}<button>Reset password</button><p class="form-error" role="alert"></p></form></details>`;
+  return `<button class="secondary small" data-act="preview" data-id="${u.id}">Preview assignments</button><details><summary>Reset password for ${htmlText(u.username)}</summary><form data-action="reset_password" data-id="${u.id}" data-confirm="Reset this password and sign the user out?">${input("password", "New password", "password", 'minlength="12" maxlength="256" autocomplete="new-password"')}<button type="button" class="secondary small" data-act="generate-password">Generate secure password</button><button>Reset password</button><p class="form-error" role="alert"></p></form></details>`;
 }
 function teamMember(u) {
   return `<div class="person"><span class="avatar">${htmlText(u.name[0].toUpperCase())}</span><div><b>${htmlText(u.name)}</b><small>${htmlText(u.username)}</small></div><span class="role">${roleName(u.role)}</span></div>${u.role === "admin" ? "" : passwordActions(u)}`;
@@ -698,10 +783,10 @@ function submissionAttributes(kind) {
   }-001"`;
 }
 function assignmentRow(r, kind, item) {
-  return `<tr><td><small class="code">${htmlText(r.code)}</small><b>${htmlText(r.title)}</b></td><td><form data-action="assign" data-kind="${kind}" data-id="${r.id}">${staffChecks(kind, item[target(kind)])}<button class="secondary small">Save assignment</button><p class="form-error" role="alert"></p></form></td><td>${r.count} / ${item[target(kind)].length}</td><td>${r.average ?? "-"}${r.average === null ? "" : " / " + maximum(scoreKind(kind, r))}</td></tr>`;
+  return `<tr><td><small class="code">${htmlText(r.code)}</small><b>${htmlText(r.title)}</b></td><td><form data-action="assign" data-kind="${kind}" data-id="${r.id}">${kind === "paper" ? sessionSelect(item.sessionId) + (!item.sessionId && item.chairs.length ? `<p class="help">Legacy judges: ${state.users.filter(u => item.chairs.includes(u.id)).map(u => htmlText(u.name)).join(", ")}. Schedule this paper to assign session handlers.</p>` : "") : staffChecks(kind, item[target(kind)])}<button class="secondary small">${kind === "paper" ? "Save session" : "Save assignment"}</button><p class="form-error" role="alert"></p></form></td><td>${r.count} / ${item[target(kind)].length}</td><td>${r.average ?? "-"}${r.average === null ? "" : " / " + maximum(kind)}</td></tr>`;
 }
 function assignmentTable(rows, kind) {
-  return `<div class="table-scroll"><table><thead><tr><th>Submission</th><th>Assigned staff</th><th>Evaluations</th><th>Average</th></tr></thead><tbody>${rows
+  return `<div class="table-scroll"><table><thead><tr><th>Submission</th><th>${kind === "paper" ? "Paper session" : "Assigned staff"}</th><th>Evaluations</th><th>Average</th></tr></thead><tbody>${rows
     .map((r) => {
       const item = state[plural(kind)].find((i) => i.id === r.id);
       return assignmentRow(r, kind, item);
@@ -722,9 +807,6 @@ function importOption(type, name) {
 }
 function importGroup(label, options) {
   return `<optgroup label="${label}">${options.map(([type, name]) => importOption(type, name)).join("")}</optgroup>`;
-}
-function queueButton(k, kind) {
-  return `<button data-act="queue" data-kind="${k}" class="${kind === k ? "" : "secondary"}">${plural(k)}</button>`;
 }
 function emptyQueue(kind) {
   return `<section class="panel">${empty("You are all caught up. No unevaluated " + plural(kind) + " are assigned to you.")}</section>`;

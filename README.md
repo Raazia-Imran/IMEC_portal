@@ -6,11 +6,11 @@ Staff portal for the [16th International Mechanical Engineering Conference](http
 
 | Account | Responsibilities | Restrictions |
 | --- | --- | --- |
-| Administrator | Set up staff, preview assigned work, reset staff passwords, control access, manage entries, rubrics and Excel results | Cannot submit scores or impersonate staff |
-| Session Handler (paper judge) | Evaluate assigned paper presentations and submit remarks | No posters, rankings, account management or other people's evaluations |
+| Administrator | Set up staff, preview assigned work, reset staff passwords, control access, manage sessions, entries, rubrics and Excel results | Cannot submit scores or impersonate staff |
+| Session Handler (paper judge) | View assigned sessions, venue and time, enter paper marks and submit remarks | No posters, rankings, account management or other people's evaluations |
 | Poster Evaluator | Evaluate assigned posters and submit remarks. | No paper scoring, staff directory, rankings or unassigned submissions |
 
-One account has one role. The initial administrator is created once with a setup secret. Staff accounts start closed as a group. Closing access revokes staff sessions. Reopening requires fresh sign-in. A staff password reset ends that person's sessions. Passwords are set by the administrator, including via the users template. Deliver credentials privately and separately. There is no email integration or password retrieval. Use a unique password for each person. Treat account import files like passwords and securely dispose of temporary copies.
+One account has one role. The initial administrator is created once with a setup secret. Staff accounts start closed as a group. Closing access revokes staff sessions. Reopening requires fresh sign-in. A staff password reset ends that person's sessions. Passwords can be entered manually or generated through Users. Leave the password cell blank in a users import to generate a unique password for that account. A confidential workbook with generated credentials is returned once after a successful import. Download it before leaving the page. Deliver credentials privately and separately. There is no email integration or password retrieval. Use a unique password for each person. Treat account import files like passwords and securely dispose of temporary copies.
 
 ## Local rehearsal
 
@@ -37,23 +37,30 @@ Copy .env.example to .env.local and paste the generated key into SETUP_TOKEN. Fo
 
 ## Event workflow
 
-1. Under Bulk Upload download the CSV or Excel templates. Import users, then papers and posters, then assignments. Preserve codes as text. Use one visible sheet with its original name and no formulas. The file limit is 1 MiB and 2,000 rows, or 50 accounts. Preview each batch, resolve duplicate codes, usernames or assignments and confirm. A failed batch saves nothing.
-2. Set the paper and poster rubrics before scoring. Each locks after its first score. Under Users, preview assignments. Activate staff from Dashboard when ready.
-3. Each assigned judge selects one level per criterion and confirms once. Levels earn 0%, 25%, 50%, 75% or 100% of the criterion maximum. The mean of the assigned judges’ totals determines the result. For example, 80 and 91 give 85.50. Earlier reviewer marks are excluded. The server rounds half up to two decimals. Rounded ties share competition ranks (1, 1, 3).
-4. Both streams require at least one assignment and all assigned scores to rank. Check pending entries, close staff access, refresh Results and select Export Excel. The Papers and Posters sheets include ranks, codes, titles, counts, averages and status. Pending final scores stay blank.
-5. Under Users → Change Admin Password, enter the current password and confirm a different 12–256 character password. All sessions for that administrator end, including this browser. Sign back in with the same username. Staff sessions continue.
-6. **Prepare for client handover is an optional destructive reset.** It requires password and typed confirmation. It clears all conference data and staff accounts and resets rubrics, retaining the administrator and current session. Only use it when all records are disposable. Back up the database first.
+1. Create staff accounts in Users or import the users template. For the paper stream, create sessions in Sessions with a unique code, title, venue, date, start and end time in Pakistan Standard Time (PKT, UTC+05:00). Assign one or more session handlers to each session.
+2. Add papers under Papers and select their session. A paper can belong to only one session. Each handler assigned to that session evaluates all its papers. Add posters and their evaluators separately. A venue or handler cannot be booked in overlapping sessions on the same date.
+3. For bulk preparation, import users, sessions, papers and posters, then session_handlers, paper_sessions and poster_assignments. Download the CSV or Excel templates from Bulk Upload. Preserve codes, dates and times as text. Use one visible worksheet with its original name and no formulas. The file limit is 1 MiB and 2,000 rows, or 50 accounts. Preview each batch, resolve duplicate codes, usernames, conflicts or assignments and confirm. A failed batch saves nothing. The old paper_assignments import is supported for legacy unscheduled entries only.
+4. Check both rubrics before scoring. Each locks after its first score. Under Users, preview assignments and session details. Activate staff from Dashboard when ready.
+5. Session handlers see only their own sessions with the date, venue, time, complete paper list and marking progress. Enter exact marks for every paper criterion within its maximum (up to two decimals), optionally add remarks and submit once. Completed papers remain visible with their submitted marks. Poster evaluators retain the five performance levels (0%, 25%, 50%, 75%, 100%). No previous reviewer marks are included in paper results.
+6. Results average the submitted totals from all assigned judges. For example, 80 and 91 give 85.50. Results round half up to two decimals, with rounded ties sharing competition ranks (1, 1, 3). Both streams require at least one assignment and all assigned scores to rank. Check pending entries, close staff access, refresh Results and select Export Excel. The Papers and Posters sheets include ranks, codes, titles, counts, averages and status; the paper sheet also includes session details. Pending final scores stay blank.
+7. Under Users → Change Admin Password, enter the current password and confirm a different 12–256 character password. All sessions for that administrator end, including this browser. Sign back in with the same username. Staff sessions continue.
+8. **Reset all conference data (optional handover)** requires password and typed confirmation. It clears conference sessions, submissions, evaluations and staff accounts and resets rubrics, retaining the administrator and current sign-in session. Only use it when all records are disposable. Back up the database first.
+
+Existing unscheduled papers and their scores are preserved on upgrade. Move them into a session whose handler list includes every judge who has already scored that paper. The server rejects changes that would remove a submitted judge. Unscheduled legacy assignments appear in a separate list until properly scheduled.
 
 ## Import reference
 
 | Template | Columns |
 | --- | --- |
-| users | name, username, role, password |
+| users | name, username, role, password (leave blank to generate) |
+| sessions | code, title, venue, date, start_time, end_time (YYYY-MM-DD and HH:MM as text) |
+| session_handlers | session_code, handler_username |
+| paper_sessions | paper_code, session_code |
 | papers, posters | code, title |
-| paper_assignments | paper_code, chair_username (session_handler) |
+| paper_assignments | paper_code, chair_username (session_handler; legacy unscheduled papers only) |
 | poster_assignments | poster_code, evaluator_username (poster_evaluator, up to three per poster) |
 | paper_rubric, poster_rubric | criterion, maximum (1–15 unique criteria) |
 
 ## Operational boundaries
 
-Sessions last eight hours. The server checks role, assignment, origin and CSRF tokens. Passwords use salted scrypt and session tokens are stored as digests. Reading state does not take a write lock. File parsing, login verification and bulk password hashing occur outside the write lock. Each mutation still serializes on a single PostgreSQL JSONB row. This preserves atomic updates but limits write throughput and admin response size. For larger events, measure payloads and latency in staging and migrate to indexed relational tables and paginated endpoints before exceeding hosting limits. A passing dependency audit and tests do not certify production security or availability.
+Authentication sessions last eight hours. The server checks role, assignment, origin and CSRF tokens. Passwords use salted scrypt and session tokens are stored as digests. Reading state does not take a write lock. File parsing, login verification and bulk password hashing occur outside the write lock. Each mutation still serializes on a single PostgreSQL JSONB row. This preserves atomic updates but limits write throughput and admin response size. For larger events, measure payloads and latency in staging and migrate to indexed relational tables and paginated endpoints before exceeding hosting limits. A passing dependency audit and tests do not certify production security or availability.

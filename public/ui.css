@@ -783,3 +783,16 @@ footer span {
     animation: none !important;
   }
 }
+
+.session-schedule {
+  color: var(--muted, #526578);
+  overflow-wrap: anywhere;
+}
+.paper-score {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--line, #ccd5df);
+  padding-top: 1.25rem;
+}
+.paper-score h3 {
+  margin-bottom: .35rem;
+}
