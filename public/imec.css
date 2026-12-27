@@ -1,0 +1,374 @@
+:root {
+  --ink: #112f36;
+  --dim: #50676b;
+  --accent: #086858;
+  --line: #d6e3df;
+  --bg: #f4f7f5;
+}
+body {
+  background: var(--bg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+header {
+  background: #092e36;
+  border: 0;
+  box-shadow: none;
+}
+.bar {
+  min-height: 82px;
+  width: 100%;
+}
+.brand svg,
+.brand strong span {
+  color: #a4e9c5;
+}
+.brand strong {
+  font-size: 21px;
+  letter-spacing: 0.04em;
+}
+.brand small {
+  font-size: 12px;
+  color: #cee1db;
+}
+#app {
+  width: 100%;
+  margin: auto;
+  min-width: 0;
+}
+footer {
+  color: var(--dim);
+  font-size: 13px;
+  background: transparent;
+}
+footer a,
+.panel a {
+  color: var(--accent);
+}
+.login {
+  display: grid;
+  grid-template-columns: 1.23fr 1fr;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 60px #092e360d;
+  border-radius: 22px;
+  overflow: hidden;
+  max-width: 1000px;
+  margin: 18px auto;
+}
+.login .narrow {
+  align-self: center;
+  width: 100%;
+  padding: clamp(26px, 4vw, 58px);
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+}
+.login h2 {
+  font-size: 32px;
+  letter-spacing: -1px;
+  margin: 6px 0;
+}
+.login p {
+  font-size: 15px;
+}
+.login input,
+.login button {
+  min-height: 46px;
+}
+.login .wide {
+  margin-top: 24px;
+}
+.blueprint {
+  position: relative;
+  isolation: isolate;
+  padding: 40px;
+  min-height: 530px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    linear-gradient(transparent 97%, #ecfff90a 97%) 0 0/32px 32px,
+    linear-gradient(90deg, transparent 97%, #ecfff90a 97%) 0 0/32px 32px,
+    radial-gradient(ellipse at 80% 25%, #116359, #092e36 70%);
+  color: #fff;
+  overflow: hidden;
+}
+.edition {
+  font-weight: 550;
+  font-size: 16px;
+  letter-spacing: 0.015em;
+}
+.blueprint svg {
+  width: 82%;
+  position: absolute;
+  right: -19%;
+  top: -9%;
+  color: #aaf4c9;
+  z-index: -1;
+  opacity: 0.88;
+}
+.rotor {
+  transform-origin: center;
+  fill: #aaffd41a;
+  animation: spin 100s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.caption span {
+  font-size: 14px;
+  color: #bcf6d7;
+  font-weight: 600;
+}
+.caption h1 {
+  font-size: clamp(36px, 5vw, 66px);
+  line-height: 1.1;
+  margin: 10px 0;
+  letter-spacing: -0.05em;
+  color: white;
+}
+.caption em {
+  font-style: normal;
+  color: #a4e9c5;
+}
+.caption p {
+  margin: 0;
+  color: #e0f3ed;
+  max-width: 295px;
+  font-size: 18px;
+}
+.module-nav a[aria-current="page"],
+.result-tab.active,
+.card-number {
+  background: var(--accent);
+  color: white;
+  box-shadow: none;
+}
+.module-nav a {
+  border-radius: 7px;
+  padding: 10px 13px;
+  font-size: 14px;
+}
+.module-nav a:hover,
+.eyebrow,
+.stats strong,
+.code {
+  color: var(--accent);
+}
+.module-nav a[aria-current="page"]:hover,
+.result-stage .eyebrow {
+  color: white;
+}
+.module-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.module-cards a,
+.panel,
+.stats > div {
+  border-radius: 14px;
+  box-shadow: 0 3px 14px #163a6410;
+}
+.module-cards a:hover {
+  border-color: #338272;
+}
+.result-stage {
+  background: linear-gradient(125deg, #092e36, #12574e);
+  overflow: auto;
+}
+.panel,
+.module-cards a,
+.columns > * {
+  min-width: 0;
+}
+.panel summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 8px 0;
+}
+.panel select {
+  max-width: 100%;
+}
+.panel label,
+.evaluation-matrix .matrix-choice {
+  font-size: 14px;
+}
+.matrix-choice {
+  cursor: pointer;
+}
+.choice-body {
+  line-height: 1.4;
+}
+.matrix-choice input {
+  accent-color: var(--accent);
+}
+.stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel,
+  .page-heading,
+  .login,
+  .reveal-spotlight {
+    animation: arrive 0.28s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.2;
+      transform: translateY(6px);
+    }
+  }
+}
+@media (max-width: 900px) {
+  .module-cards,
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .evaluation-matrix,
+  .evaluation-matrix tbody,
+  .evaluation-matrix tr,
+  .evaluation-matrix td,
+  .evaluation-matrix th {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .evaluation-matrix thead {
+    display: none;
+  }
+  .evaluation-matrix td {
+    padding: 3px;
+  }
+  .evaluation-matrix .matrix-choice {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .choice-body {
+    flex: 1;
+  }
+  .evaluation-matrix .choice-body b {
+    display: inline;
+    margin-right: 10px;
+  }
+  .evaluation-matrix th {
+    background: #e6f1ed;
+  }
+}
+@media (max-width: 760px) {
+  .login,
+  .columns,
+  .module-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .blueprint {
+    padding: 22px;
+    min-height: 190px;
+    gap: 26px;
+  }
+  .blueprint svg {
+    width: 220px;
+    right: -80px;
+    top: -36px;
+  }
+  .edition,
+  .caption span {
+    font-size: 12px;
+  }
+  .caption p {
+    font-size: 13px;
+    max-width: 210px;
+  }
+  .caption h1 {
+    margin: 4px 0;
+  }
+  .brand strong {
+    font-size: 15px;
+  }
+  .brand small {
+    font-size: 10px;
+  }
+  .brand svg {
+    width: 30px;
+  }
+  .bar {
+    gap: 6px;
+    min-height: 65px;
+  }
+  .account {
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: flex-end;
+  }
+  .brand {
+    flex-shrink: 0;
+  }
+  .wrap {
+    padding-inline: 14px;
+  }
+  #app {
+    padding-block: 16px !important;
+  }
+  .login {
+    margin: 0 auto;
+  }
+  .module-nav {
+    gap: 2px;
+  }
+  .module-nav a {
+    font-size: 13px;
+    padding: 9px;
+  }
+  .rotor {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.login .wide {
+  background: #086858;
+}
+.card-number {
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+}
+.card-number:after {
+  content: "↗";
+  font-size: 18px;
+}
+.matrix-choice .choice-body {
+  font-weight: 400;
+}
+dialog {
+  width: min(500px, 90vw);
+  max-height: 80vh;
+  border: 0;
+  border-radius: 16px;
+  padding: 26px;
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: #092e3688;
+}
+dialog h2 {
+  margin-top: 20px;
+}
+#notice {
+  pointer-events: none;
+}
+@media (min-width: 761px) {
+  .blueprint svg {
+    width: 76%;
+    right: -20%;
+    top: -6%;
+  }
+}
