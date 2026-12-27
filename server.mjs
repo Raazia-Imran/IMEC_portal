@@ -5,8 +5,14 @@ import { fileURLToPath } from "node:url";
 import { handle } from "./api/portal.js";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "public"),
   port = Number(process.env.PORT || 4180);
+const deployment = JSON.parse(await readFile(new URL("./vercel.json", import.meta.url), "utf8"));
+const securityHeaders = Object.fromEntries(
+  deployment.headers[0].headers.map(({ key, value }) => [key, value]),
+);
 http
   .createServer(async (req, res) => {
+    for (const [name, value] of Object.entries(securityHeaders))
+      res.setHeader(name, value);
     try {
       const url = new URL(req.url, `http://127.0.0.1:${port}`);
       if (url.pathname === "/api/portal") {
@@ -50,6 +56,8 @@ http
           ".css": "text/css; charset=utf-8",
           ".svg": "image/svg+xml",
           ".webp": "image/webp",
+          ".png": "image/png",
+          ".ico": "image/x-icon",
         }[path.extname(file)] || "application/octet-stream";
       res.writeHead(200, {
         "Content-Type": type,

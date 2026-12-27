@@ -32,7 +32,7 @@ Copy .env.example to .env.local and paste the generated key into SETUP_TOKEN. Fo
 2. Provision a dedicated PostgreSQL database with backups. Use a pooled TLS URL with certificate verification. Give this app a dedicated database user with permission to create its table. Keep preview and production databases and secrets separate.
 3. Set DATABASE_URL, a random SETUP_TOKEN generated as above and APP_ORIGIN equal to the exact HTTPS origin with no trailing slash. Do not set DEV_MEMORY. Deploy. First access creates imec_2027_state. Use the stable URL matching APP_ORIGIN.
 4. Create the administrator privately with the setup key, a unique username and a long password stored in a password manager. Remove SETUP_TOKEN and redeploy after setup. No administrator recovery email is configured.
-5. Verify security headers, cookie flags, cross-origin rejection, database backups and restoration on staging. Check the login throttle on campus Wi-Fi. Ten failures per IP within 15 minutes can affect people sharing the same network.
+5. Verify security headers, cookie flags, cross-origin rejection, database backups and restoration on staging. Check the login throttle on campus Wi-Fi. Login throttling applies to both the network and the normalized account name. Ten failures per IP within 15 minutes can affect people sharing the same network.
 6. Rehearse on the event network with multiple devices. Check the exported workbook before sharing it.
 
 ## Event workflow
@@ -60,6 +60,10 @@ Existing unscheduled papers and their scores are preserved on upgrade. Move them
 | paper_assignments | paper_code, chair_username (session_handler; legacy unscheduled papers only) |
 | poster_assignments | poster_code, evaluator_username (poster_evaluator, up to three per poster) |
 | paper_rubric, poster_rubric | criterion, maximum (1–15 unique criteria) |
+
+## Responsive interface rehearsal
+
+The three portals use one responsive stylesheet, mobile-friendly score cards and labeled tables. The public link has an IMEC favicon and share image. To repeat the isolated browser rehearsal, install Python Playwright and Chromium (or set CHROMIUM to an installed Chromium/Edge executable), then run `python scripts/check-responsive.py` from the repository root. It uses a disposable memory server on port 4191, not the production database, and checks 17 viewport sizes, score submission and browser errors. Test actual event devices and Safari separately.
 
 ## Operational boundaries
 

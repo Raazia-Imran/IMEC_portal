@@ -121,41 +121,29 @@ async function prepareMutation(request, rawCookie, p, readOnly, upload) {
   return { rows, receipt, hashes, generated };
 }
 async function prepareLogin(request, p) {
-  // Verify without blocking scoring. Recheck both the throttle and the
-  // credential identity under lock to handle concurrent password resets.
-  let loginKey, verifiedHash, verified;
-  const lookup = (d) =>
-    typeof p.username === "string"
-      ? d.users.find(
-          (u) => u.username.toLowerCase() === p.username.trim().toLowerCase(),
-        )
-      : null;
-  const blocked = (d) =>
-    d.attempts.filter((a) => a.key === loginKey && a.time > Date.now() - 900000)
-      .length >= 10;
-  loginKey = digest(
-    (
-      request.headers.get("x-vercel-forwarded-for") ||
-      request.headers.get("x-forwarded-for") ||
-      "local"
-    )
-      .split(",")[0]
-      .trim(),
-  );
-  verifiedHash = await transaction((d) => {
+  // Rate limit by both network and account, so changing IPs cannot bypass the account limit.
+  // Recheck the throttle and password identity under lock after expensive verification.
+  const username = typeof p.username === "string" && p.username.length <= 80
+    ? p.username.trim().toLowerCase() : "";
+  const lookup = (d) => username
+    ? d.users.find(u => u.username.toLowerCase() === username) : null;
+  const ip = (request.headers.get("x-vercel-forwarded-for") ||
+    request.headers.get("x-forwarded-for") || "local").split(",")[0].trim().slice(0, 128);
+  const loginKeys = [digest(ip), "login-account:" + digest(username)];
+  const blocked = (d) => {
+    const cutoff = Date.now() - 900000;
+    return loginKeys.some(key => d.attempts.filter(a => a.key === key && a.time > cutoff).length >= 10);
+  };
+  const verifiedHash = await transaction((d) => {
     if (blocked(d))
-      throw new PortalError(
-        "Too many sign-in attempts. Try again in 15 minutes.",
-        429,
-      );
+      throw new PortalError("Too many sign-in attempts. Try again in 15 minutes.", 429);
     return lookup(d)?.hash;
   }, true);
-  verified = await verifyPassword(
+  const verified = await verifyPassword(
     p.password,
-    verifiedHash ||
-      "scrypt:00000000000000000000000000000000:" + "00".repeat(64),
+    verifiedHash || "scrypt:00000000000000000000000000000000:" + "00".repeat(64),
   );
-  return { loginKey, verifiedHash, verified, lookup, blocked };
+  return { loginKeys, verifiedHash, verified, lookup, blocked };
 }
 function setup(d, p) {
   if (d.users.length)
@@ -192,9 +180,8 @@ function login(
   d,
   rawCookie,
   now,
-  { loginKey, verifiedHash, verified, lookup, blocked },
+  { loginKeys, verifiedHash, verified, lookup, blocked },
 ) {
-  const key = loginKey;
   if (blocked(d))
     return {
       status: 429,
@@ -205,13 +192,13 @@ function login(
   const found = lookup(d);
   const valid = verified && found?.hash === verifiedHash;
   if (!found || !valid) {
-    d.attempts.push({ key, time: now });
+    d.attempts.push(...loginKeys.map(key => ({key, time: now})));
     return {
       status: 401,
       body: { error: "Invalid username or password." },
     };
   }
-  d.attempts = d.attempts.filter((a) => a.key !== key);
+  d.attempts = d.attempts.filter((a) => !loginKeys.includes(a.key));
   if (!d.staffAccountsActive && found.role !== "admin")
     return {
       status: 403,
@@ -395,7 +382,7 @@ function execute(d, ctx) {
 export async function handle(request) {
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
+    "Cache-Control": "private, no-store, max-age=0",
     "X-Content-Type-Options": "nosniff",
   };
   const respond = (body, status = 200) =>
