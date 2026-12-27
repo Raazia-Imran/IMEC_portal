@@ -263,8 +263,12 @@ function users() {
 }
 function staffChecks(kind, assigned = []) {
   const staff = state.users.filter((u) => u.role === staffRole(kind));
+  const label =
+    kind === "paper"
+      ? "Session handlers"
+      : roleName(staffRole(kind)) + "s (maximum 3)";
   return staff.length
-    ? `<fieldset class="checks"><legend>${kind === "paper" ? "Session handlers" : roleName(staffRole(kind)) + "s (maximum 3)"}</legend>${staff.map((u) => staffOption(u, assigned)).join("")}</fieldset>`
+    ? `<fieldset class="checks"><legend>${label}</legend>${staff.map((u) => staffOption(u, assigned)).join("")}</fieldset>`
     : '<p class="help">Create ' +
         roleName(staffRole(kind)) +
         " accounts in Users to assign staff.</p>";
@@ -562,7 +566,6 @@ async function previewAssignments(button) {
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
-  return;
 }
 async function signOut() {
   document.querySelector("#notice").className = "";
@@ -665,41 +668,41 @@ function editCriteria(button, act) {
   app
     .querySelector(`form[data-action="rubric"][data-kind="${kind}"]`)
     .closest("section").outerHTML = rubricEditor(kind, editor[kind]);
-  return;
+}
+function confirmReveal() {
+  const rows = awardRows(awardKind);
+  if (!rows.length || rows.some((r) => !r.complete))
+    throw new Error(
+      "Finish all assignments and required reviews in this category first.",
+    );
+  return (
+    revealed[awardKind] > 0 ||
+    window.confirm(
+      "Confirm the scoring rules, reviewer counts and tied ranks before starting the reveal.",
+    )
+  );
+}
+function reveal(act) {
+  if (act !== "reveal-reset" && !confirmReveal()) return;
+  if (act === "reveal-next") revealed[awardKind]++;
+  if (act === "reveal-all")
+    revealed[awardKind] = awardRows(awardKind).filter(
+      (r) => awardScore(r, awardKind) !== null,
+    ).length;
+  if (act === "reveal-reset") revealed[awardKind] = 0;
+  const stage = document.querySelector("#awardStage");
+  if (document.fullscreenElement === stage) {
+    stage.innerHTML = new DOMParser()
+      .parseFromString(results(), "text/html")
+      .querySelector("#awardStage").innerHTML;
+  } else render();
 }
 async function showAwards(act, button) {
   if (act === "award-kind") {
     awardKind = button.dataset.kind;
     render();
   }
-  if (act.startsWith("reveal-")) {
-    if (act !== "reveal-reset") {
-      const rows = awardRows(awardKind);
-      if (!rows.length || rows.some((r) => !r.complete))
-        throw new Error(
-          "Finish all assignments and required reviews in this category first.",
-        );
-      if (
-        !revealed[awardKind] &&
-        !window.confirm(
-          "Confirm the scoring rules, reviewer counts and tied ranks before starting the reveal.",
-        )
-      )
-        return;
-    }
-    if (act === "reveal-next") revealed[awardKind]++;
-    if (act === "reveal-all")
-      revealed[awardKind] = awardRows(awardKind).filter(
-        (r) => awardScore(r, awardKind) !== null,
-      ).length;
-    if (act === "reveal-reset") revealed[awardKind] = 0;
-    const stage = document.querySelector("#awardStage");
-    if (document.fullscreenElement === stage) {
-      stage.innerHTML = new DOMParser()
-        .parseFromString(results(), "text/html")
-        .querySelector("#awardStage").innerHTML;
-    } else render();
-  }
+  if (act.startsWith("reveal-")) reveal(act);
   if (act === "fullscreen") {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.querySelector("#awardStage").requestFullscreen();
@@ -831,7 +834,10 @@ async function previewFile(form, fd, p, submit) {
     return;
   }
   const target = document.querySelector("#importReport");
-  target.innerHTML = `<div class="${report.errors.length ? "alert" : "success"}"><b>${report.errors.length ? "Nothing saved. Correct the rows below and preview again." : report.ready + " rows ready to import" + (p.type.endsWith("_rubric") ? " · Replaces this rubric" : "")}</b>
+  const replacement = p.type.endsWith("_rubric")
+    ? " · Replaces this rubric"
+    : "";
+  target.innerHTML = `<div class="${report.errors.length ? "alert" : "success"}"><b>${report.errors.length ? "Nothing saved. Correct the rows below and preview again." : report.ready + " rows ready to import" + replacement}</b>
       ${report.errors.map((err) => previewError(err)).join("")}
       ${report.errors.length || !report.entries ? "" : reviewerPreview(report)}${report.errors.length ? "" : confirmImportButton()}</div>`;
   target
@@ -849,7 +855,28 @@ async function previewFile(form, fd, p, submit) {
       }
     });
   submit.disabled = false;
-  return;
+}
+function formPayload(form) {
+  const fd = new FormData(form),
+    action = form.dataset.action,
+    p = {
+      action,
+      ...Object.fromEntries(fd),
+    };
+  if (form.dataset.kind) p.kind = form.dataset.kind;
+  if (form.dataset.id) p.id = form.dataset.id;
+  if (["save_item", "assign"].includes(action))
+    p.assigned = fd.getAll("assigned");
+  if (action === "rubric") p.criteria = readCriteria(form);
+  if (action === "score") {
+    if (form.dataset.category) p.category = form.dataset.category;
+    p.rubric =
+      state.rubrics[p.category === "course" ? "course_project" : p.kind];
+    p.levels = [...form.querySelectorAll(".evaluation-matrix tbody tr")].map(
+      (_, i) => Number(fd.get(`level-${i}`)),
+    );
+  }
+  return { fd, action, p };
 }
 document.addEventListener("submit", async (e) => {
   const form = e.target.closest("form[data-action]");
@@ -867,25 +894,7 @@ document.addEventListener("submit", async (e) => {
   error.textContent = "";
   submit.disabled = true;
   try {
-    const fd = new FormData(form),
-      action = form.dataset.action,
-      p = {
-        action,
-        ...Object.fromEntries(fd),
-      };
-    if (form.dataset.kind) p.kind = form.dataset.kind;
-    if (form.dataset.id) p.id = form.dataset.id;
-    if (["save_item", "assign"].includes(action))
-      p.assigned = fd.getAll("assigned");
-    if (action === "rubric") p.criteria = readCriteria(form);
-    if (action === "score") {
-      if (form.dataset.category) p.category = form.dataset.category;
-      p.rubric =
-        state.rubrics[p.category === "course" ? "course_project" : p.kind];
-      p.levels = [...form.querySelectorAll(".evaluation-matrix tbody tr")].map(
-        (_, i) => Number(fd.get(`level-${i}`)),
-      );
-    }
+    const { fd, action, p } = formPayload(form);
     if (action === "import") {
       await previewFile(form, fd, p, submit);
       return;
@@ -913,7 +922,7 @@ window.addEventListener("popstate", () => {
   page = new URL(location.href).searchParams.get("page") || "home";
   if (state) render();
 });
-load().catch((error) => notify(error.message, true));
+window.addEventListener("DOMContentLoaded", load, { once: true });
 function staffAccessPanel() {
   const active = state.staffAccountsActive;
   const action = active

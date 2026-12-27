@@ -82,7 +82,7 @@ textarea {
   display: block;
   width: 100%;
   border: 1px solid #c9d7e2;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 10px;
   font: inherit;
   background: white;
@@ -138,6 +138,7 @@ table {
 }
 th,
 td {
+  font-size: 0.91rem;
   text-align: left;
   vertical-align: top;
   padding: 12px;
@@ -373,15 +374,6 @@ button:focus-visible,
 a:focus-visible {
   outline: 3px solid #42d5c1;
   outline-offset: 3px;
-}
-input:not([type="checkbox"]),
-textarea,
-select {
-  border-radius: 10px;
-}
-td,
-th {
-  font-size: 0.91rem;
 }
 th {
   font-size: 0.8rem;

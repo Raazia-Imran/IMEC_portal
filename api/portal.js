@@ -26,37 +26,39 @@ const secureEqual = (a, b) =>
   timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const sessionCookie = (token, clear = false) =>
   `imec_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${clear ? 0 : 28800}${process.env.VERCEL || process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
+async function readBody(request) {
+  const reader = request.body?.getReader();
+  let size = 0,
+    chunks = [];
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 1500000) {
+        await reader.cancel();
+        throw new PortalError("Request is too large.", 413);
+      }
+      chunks.push(value);
+    }
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 async function readRequest(request) {
   let p = {};
-  if (request.method === "POST") {
-    const expected = process.env.APP_ORIGIN || new URL(request.url).origin;
-    if (request.headers.get("origin") !== expected)
-      throw new PortalError("Request origin not permitted.", 403);
-    if (!request.headers.get("content-type")?.startsWith("application/json"))
-      throw new PortalError("JSON requests required.", 415);
-    const reader = request.body?.getReader();
-    let size = 0,
-      chunks = [];
-    if (reader) {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > 1500000) {
-          await reader.cancel();
-          throw new PortalError("Request is too large.", 413);
-        }
-        chunks.push(value);
-      }
-    }
-    try {
-      p = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      throw new PortalError("Invalid JSON.", 400);
-    }
-    if (!p || typeof p !== "object" || Array.isArray(p))
-      throw new PortalError("Invalid request.", 400);
+  const expected = process.env.APP_ORIGIN || new URL(request.url).origin;
+  if (request.headers.get("origin") !== expected)
+    throw new PortalError("Request origin not permitted.", 403);
+  if (!request.headers.get("content-type")?.startsWith("application/json"))
+    throw new PortalError("JSON requests required.", 415);
+  const body = await readBody(request);
+  try {
+    p = JSON.parse(body);
+  } catch {
+    throw new PortalError("Invalid JSON.", 400);
   }
+  if (!p || typeof p !== "object" || Array.isArray(p))
+    throw new PortalError("Invalid request.", 400);
   return p;
 }
 async function hashAccounts(rows, hashes, readOnly) {
@@ -76,30 +78,33 @@ async function hashAccounts(rows, hashes, readOnly) {
       );
   }
 }
+function identifyAdmin(d, request, rawCookie) {
+  const session = d.sessions.find(
+    (s) => s.hash === digest(rawCookie) && s.expires > Date.now(),
+  );
+  const user = session && d.users.find((u) => u.id === session.uid);
+  if (!user || (!d.staffAccountsActive && user.role !== "admin"))
+    throw new PortalError("Please sign in.", 401);
+  if (!secureEqual(request.headers.get("x-csrf-token"), session.csrf))
+    throw new PortalError(
+      "Session verification failed. Refresh and try again.",
+      403,
+    );
+  if (user.role !== "admin")
+    throw new PortalError("Administrator access required.", 403);
+  return session;
+}
 async function prepareMutation(request, rawCookie, p, readOnly, upload) {
   const action = p.action;
-  function identify(d) {
-    const session = d.sessions.find(
-      (s) => s.hash === digest(rawCookie) && s.expires > Date.now(),
-    );
-    const user = session && d.users.find((u) => u.id === session.uid);
-    if (!user || (!d.staffAccountsActive && user.role !== "admin"))
-      throw new PortalError("Please sign in.", 401);
-    if (!secureEqual(request.headers.get("x-csrf-token"), session.csrf))
-      throw new PortalError(
-        "Session verification failed. Refresh and try again.",
-        403,
-      );
-    if (user.role !== "admin")
-      throw new PortalError("Administrator access required.", 403);
-    return session;
-  }
   let rows, preparedHash, receipt;
   const hashes = new Map();
   // Parse files and hash bulk credentials outside the write lock. Recheck
   // the session and all business constraints against current data on commit.
   if (upload || action === "create_user" || action === "reset_password") {
-    const session = await transaction(identify, true);
+    const session = await transaction(
+      (d) => identifyAdmin(d, request, rawCookie),
+      true,
+    );
     if (upload) {
       if (typeof p.type !== "string")
         throw new PortalError("Select a template.");
