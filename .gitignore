@@ -1,0 +1,12 @@
+node_modules/
+.env*
+!.env.example
+.vercel/
+*.log
+*.csv
+*.xlsx
+*.sql
+*.dump
+*.pem
+playwright-report/
+test-results/
