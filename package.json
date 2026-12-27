@@ -12,6 +12,8 @@
     "build": "node scripts/check.mjs"
   },
   "dependencies": {
+    "csv-parse": "7.0.3",
+    "decimal.js": "10.6.0",
     "exceljs": "4.4.0",
     "jszip": "3.10.1",
     "pg": "8.23.1",

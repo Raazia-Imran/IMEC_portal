@@ -39,7 +39,7 @@ Copy .env.example to .env.local and paste the generated key into SETUP_TOKEN. Fo
 
 1. Use Bulk Upload to download each CSV or Excel template. Import staff first, then papers and posters, then assignments. Projects and dashboards are optional. For individual entries use the related admin page.
 2. Keep codes as text, including leading zeros. Use UTF-8 CSV or a single visible XLSX sheet with the original template name. No spreadsheet formulas. Limit each file to 1 MiB and 2,000 rows, or 50 rows for accounts. Use smaller batches for long CSV fields that expand beyond the 1.5 MB JSON request limit.
-3. Preview each batch. Correct every flagged row and preview again. Confirmation rechecks the session, file and current data. The entire batch succeeds or nothing changes. Codes are case-insensitive within a submission type. Names may repeat. Usernames, assignment pairs and reviewer records must be unique. New assignments append. Use the assignment form to remove a person who has not scored.
+3. In Papers set the required reviewer count before entering scores. Preview each batch. Correct every flagged row and preview again. Confirmation rechecks the session, file and current data. The entire batch succeeds or nothing changes. Codes are case-insensitive within a submission type. Names may repeat. Usernames, assignment pairs and reviewer records must be unique. New assignments append. Use the assignment form to remove a person who has not scored.
 4. Check the two primary rubrics and any optional ones. Rubric imports replace existing criteria. Configure descriptions in Rubrics. Have organizers approve the weights, criteria, tie policy and evaluator count before opening access.
 5. Preview staff assignments in Users. Activate access from Dashboard. Each staff member selects an assigned entry, chooses a level for every criterion and confirms once. A submitted item disappears from that queue. The first score locks that rubric. Scored assignments cannot be removed.
 6. Enter official reviewer scores in Papers or import them. Check assignment counts before sharing results. Deactivate staff, refresh Results, export each category and use fullscreen before projecting. The administrator's paper leaderboard outside fullscreen shows all results.
@@ -54,14 +54,18 @@ Copy .env.example to .env.local and paste the generated key into SETUP_TOKEN. Fo
 | projects | code, title, category. Use lab or course. Legacy two-column files default to lab |
 | paper_assignments | paper_code, chair_username. The legacy column holds the Session Handler username |
 | poster_assignments, project_assignments, dashboard_assignments | poster_code, project_code or dashboard_code followed by evaluator_username. Up to three per entry |
-| reviewer_scores | paper_code, reviewer_score, reviewer_maximum. Blank maximum defaults to 100 |
+| reviewer_scores | paper_code, reviewer_score, reviewer_maximum, reviewer_id. Blank maximum defaults to 100. Unique reviewer ID is required when more than one review is expected. Older two- and three-column files still work for one review |
 | paper_rubric, poster_rubric, project_rubric, course_project_rubric, dashboard_rubric | criterion, maximum. Supply 1–15 distinct criteria |
 
 ## Reuse and scoring assumptions
 
 Adapted the existing conference portal's Node.js request handling, PostgreSQL transactions, Excel archive validation, rubric engine, reviewer normalization, awards controls and tests. Replaced the branding and role mapping. No legacy accounts, conference data, private keys or deployment configuration are included. The former chair is now Session Handler. Separate project and dashboard judge roles were consolidated under Poster Evaluator with independent assignments. The optional lab and exhibition rubrics use engineering design in place of the previous event-specific criterion.
 
-Performance levels award 0%, 25%, 50%, 75% or 100% of each maximum. Poster and optional category results average the submitted totals. A paper earns up to five points for mean presentation percentage and five for normalized reviewer percentage. Both components are required. The leaderboard can include a submission before all assigned staff finish. Ties sort by code. These are working defaults inherited from the source workflow, subject to organizer approval.
+Performance levels award 0%, 25%, 50%, 75% or 100% of each maximum. Poster and optional category results average the submitted totals. In Papers, set 1–50 reviewers per paper (one by default) before entering any marks. The count applies across papers and locks with the first evaluation or review. Use a stable reviewer ID for each person. Reviewer scores are entered or imported by an administrator. Reviewers need no login.
+
+Each paper earns up to five points for mean presentation percentage and five for mean reviewer percentage. A reviewer contributes 100 × score / maximum. Each percentage has equal weight within its group. The final score out of 10 is the sum of the two unrounded group percentages divided by 20. For example, a 100% presentation and reviews of 9/10 and 16/20 yield (100 + 85) / 20 = 9.25. Displayed components are rounded independently. The final result uses decimal half-up rounding to two places. Rounded ties share competition rank (1, 1, 3), with codes ordering tied rows.
+
+All assigned handlers and all required reviewers must finish for a paper to rank. Partial poster and project averages are provisional until all assigned evaluators finish. Category reveal requires completion and administrator confirmation. Check the live assignment counts and refresh before presenting.
 
 ## Operational boundaries
 

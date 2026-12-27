@@ -544,7 +544,7 @@ fieldset {
 }
 .ceremony-table th {
   color: #b8d0eb;
-  background: #ffffff08;
+  background: #163948;
 }
 .ceremony-table td {
   border-color: #ffffff17;
@@ -611,7 +611,9 @@ fieldset {
   background: #123d35;
   color: white;
   box-shadow: 0 9px 30px #10232d33;
-  transition: 0.2s;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
   font-size: 13px;
 }
 #notice.visible {

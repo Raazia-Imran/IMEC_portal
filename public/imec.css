@@ -78,9 +78,6 @@ footer a,
 .login button {
   min-height: 46px;
 }
-.login .wide {
-  margin-top: 24px;
-}
 .blueprint {
   position: relative;
   isolation: isolate;
@@ -334,6 +331,7 @@ footer a,
   }
 }
 .login .wide {
+  margin-top: 24px;
   background: #086858;
 }
 .card-number {

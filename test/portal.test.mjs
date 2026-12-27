@@ -938,14 +938,14 @@ test("lab and course scoring, rubric locks and award reveals are independent", a
     context,
   );
   assert.match(labReveal, /Lab entry/);
-  assert.match(labReveal, /45<small> \/ 60/);
+  assert.match(labReveal, /45\.00<small> \/ 60/);
   assert.doesNotMatch(labReveal, /Course entry/);
   const courseReveal = runInContext(
     "awardKind='course_project'; revealed.course_project=1; results()",
     context,
   );
   assert.match(courseReveal, /Course entry/);
-  assert.match(courseReveal, /90<small> \/ 100/);
+  assert.match(courseReveal, /90\.00<small> \/ 100/);
   assert.doesNotMatch(courseReveal, /Lab entry/);
   const judgeView = publicState({ ...d, scores: [] }, judge);
   context.judgeView = judgeView;
