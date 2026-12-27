@@ -96,27 +96,22 @@ function identifyAdmin(d, request, rawCookie) {
 }
 async function prepareMutation(request, rawCookie, p, readOnly, upload) {
   const action = p.action;
-  let rows, preparedHash, receipt;
+  if (!upload && !["create_user", "reset_password"].includes(action)) return {};
+  // Run expensive parsing and password hashing outside the write lock.
+  const session = await transaction(
+    (d) => identifyAdmin(d, request, rawCookie),
+    true,
+  );
+  if (!upload) return { preparedHash: await prepareHash(p.password) };
+  if (typeof p.type !== "string") throw new PortalError("Select a template.");
+  const rows =
+    p.csv !== undefined ? csvData(p) : await excelRows(p.type, p.workbook);
+  const receipt = digest(JSON.stringify([session.hash, p.type, rows]));
+  if (action === "commit_import" && !secureEqual(p.receipt, receipt))
+    throw new PortalError("Preview this file before importing.", 409);
   const hashes = new Map();
-  // Parse files and hash bulk credentials outside the write lock. Recheck
-  // the session and all business constraints against current data on commit.
-  if (upload || action === "create_user" || action === "reset_password") {
-    const session = await transaction(
-      (d) => identifyAdmin(d, request, rawCookie),
-      true,
-    );
-    if (upload) {
-      if (typeof p.type !== "string")
-        throw new PortalError("Select a template.");
-      rows =
-        p.csv !== undefined ? csvData(p) : await excelRows(p.type, p.workbook);
-      receipt = digest(JSON.stringify([session.hash, p.type, rows]));
-      if (action === "commit_import" && !secureEqual(p.receipt, receipt))
-        throw new PortalError("Preview this file before importing.", 409);
-      if (p.type === "users") await hashAccounts(rows, hashes, readOnly);
-    } else preparedHash = await prepareHash(p.password);
-  }
-  return { rows, preparedHash, receipt, hashes };
+  if (p.type === "users") await hashAccounts(rows, hashes, readOnly);
+  return { rows, receipt, hashes };
 }
 async function prepareLogin(request, p) {
   // Verify without blocking scoring. Recheck both the throttle and the
