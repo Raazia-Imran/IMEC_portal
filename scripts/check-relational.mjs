@@ -61,7 +61,7 @@ const score=(kind,item,rubric)=>({action:"score",kind,id:item.id,rubric,
 const pscore=score("paper",paper,a.rubrics.paper), oscore=score("poster",post,poster.rubrics.poster);
 await send(pscore,poster,403);
 const submissions=await Promise.all([call(pscore,a),call(pscore,a),call(pscore,b),call(oscore,poster)]);
-assert.deepEqual(submissions.map(r=>r.status).sort(),[200,200,200,409]);
+assert.deepEqual(submissions.map(r=>r.status).sort((left,right)=>left-right),[200,200,200,409]);
 const after=await send(null,admin);
 assert.equal(after.users.length,before.users+3);
 assert.equal(after.papers.length,before.papers+1);
