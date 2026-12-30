@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+import ExcelJS from "exceljs";
+import {freshState, addItem, editPaperDetails, publicState, importCSV, submitScore, importRows} from "../lib/domain.js";
+import {excelRows, excelTemplate, resultsWorkbook} from "../lib/workbook.js";
+import {persistDiff} from "../lib/relational.js";
+
+const admin = {id:"a",name:"Admin",username:"admin",role:"admin"};
+const handler = {id:"h",name:"Handler",username:"handler",role:"session_handler"};
+const other = {id:"o",name:"Other",username:"other",role:"session_handler"};
+const poster = {id:"p",name:"Poster",username:"poster",role:"poster_evaluator"};
+const details = {authors:"Author A; Author B",presenter_name:"Author A",affiliation:"Example University <test>",contact_phone:"0300 1234567",contact_email:"author@example.test"};
+function fixture() {
+  const d=freshState();
+  d.users=[admin,handler,other,poster];
+  addItem(d,{kind:"paper",code:"P-01",title:"Test paper",assigned:[handler.id],...details});
+  return d;
+}
+test("paper metadata is restricted to assigned handlers and admins; edits preserve marks",()=>{
+  const d=fixture(), paper=d.papers[0];
+  assert.equal(paper.contact_phone,"+923001234567");
+  assert.equal(publicState(d,handler).papers[0].affiliation,details.affiliation);
+  assert.equal(publicState(d,admin).results.paper[0].contact_email,details.contact_email);
+  assert.equal(publicState(d,other).papers.length,0);
+  assert.equal(publicState(d,poster).papers,undefined);
+  assert.equal(publicState(d,null).papers,undefined);
+  submitScore(d,{kind:"paper",id:paper.id,marks:[20,20,20,20]},handler);
+  editPaperDetails(d,{id:paper.id,affiliation:"Updated University"});
+  assert.equal(d.papers[0].contact_phone,"+923001234567");
+  assert.equal(publicState(d,admin).results.paper[0].average,80);
+  assert.equal(publicState(d,admin).results.paper[0].affiliation,"Updated University");
+  assert.throws(()=>editPaperDetails(d,{id:paper.id,contact_phone:"javascript:alert(1)"}),/phone number/);
+  assert.throws(()=>editPaperDetails(d,{id:paper.id,contact_email:"bad@example.test\nBCC:x"}),/Invalid contact email/);
+});
+test("new and legacy bulk imports, Excel plain-text phone and result export",async()=>{
+  const d=freshState();
+  assert.equal(importCSV(d,{type:"papers",csv:"code,title\nOLD,Legacy"}).accepted,1);
+  assert.equal(importCSV(d,{type:"papers",csv:"code,title,authors,presenter_name,affiliation,contact_phone,contact_email\nNEW,New paper,A,A,University,03001234567,a@example.test"}).accepted,1);
+  const template=new ExcelJS.Workbook();
+  await template.xlsx.load(Buffer.from(await excelTemplate("papers"),"base64"));
+  const sheet=template.getWorksheet("papers");
+  assert.equal(sheet.getColumn(6).numFmt,"@");
+  sheet.addRow(["XL","Imported paper","A","A","University","03009990000","a@example.test"]);
+  const rows=await excelRows("papers",Buffer.from(await template.xlsx.writeBuffer()).toString("base64"));
+  const report=importRows(d,"papers",rows);
+  assert.equal(report.accepted,1);
+  assert.equal(d.papers.at(-1).contact_phone,"+923009990000");
+  const xlsx=new ExcelJS.Workbook();
+  await xlsx.xlsx.load(Buffer.from(await resultsWorkbook(publicState(d,admin).results),"base64"));
+  const result=xlsx.getWorksheet("Papers");
+  assert.equal(result.getRow(1).getCell(17).value,"Contact phone");
+  assert.ok(result.getColumn(17).values.includes("+923001234567"));
+});
+test("contact links are safe, accessible and present in handler and result pages",()=>{
+  const d=fixture(),app={},noop=()=>{};
+  const ctx=vm.createContext({URL,location:{href:"https://example.test/"},window:{addEventListener:noop},document:{querySelector:()=>app,addEventListener:noop}});
+  vm.runInContext(readFileSync("public/app.js","utf8"),ctx);
+  ctx.view=publicState(d,handler);
+  vm.runInContext("state=view;render()",ctx);
+  assert.match(app.innerHTML,/<summary>Contact<\/summary>/);
+  assert.match(app.innerHTML,/tel:\+923001234567/);
+  assert.match(app.innerHTML,/https:\/\/wa.me\/923001234567/);
+  assert.match(app.innerHTML,/mailto:author@example.test/);
+  assert.match(app.innerHTML,/Example University &lt;test&gt;/);
+  ctx.view=publicState(d,admin);
+  vm.runInContext("state=view;page='results';render()",ctx);
+  assert.match(app.innerHTML,/Author A/);
+  assert.match(app.innerHTML,/WhatsApp/);
+  vm.runInContext("state=view;page='papers';render()",ctx);
+  assert.match(app.innerHTML,/Edit paper details/);
+});
+test("relational paper upserts include metadata and remain parameterized",async()=>{
+  const before=freshState(),after=fixture();
+  before.users=after.users;
+  const db={calls:[],async query(sql,args){this.calls.push({sql,args});}};
+  await persistDiff(db,before,after);
+  const query=db.calls.find(c=>c.sql.includes("INSERT INTO public.papers"));
+  assert.ok(query);
+  assert.match(query.sql,/contact_phone/);
+  assert.equal(JSON.parse(query.args[0])[0].contact_phone,"+923001234567");
+  assert.ok(!query.sql.includes(details.affiliation));
+});

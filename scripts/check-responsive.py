@@ -57,7 +57,9 @@ def prepare():
     for i in range(2):
         api({"action": "save_item", "kind": "paper", "code": f"PAPER-{i+1:03d}",
              "title": "Heat transfer and performance optimisation in a high-efficiency sustainable thermal energy recovery system" + (" — long title stress test" if i else ""),
-             "sessionId": sid})
+             "sessionId": sid, "authors": "Author A; Author B", "presenter_name": "Author A",
+             "affiliation": "University of Engineering and Technology, Department of Mechanical Engineering",
+             "contact_phone": "03001234567", "contact_email": "presenter@example.test"})
         api({"action": "save_item", "kind": "poster", "code": f"POST-{i+1:03d}",
              "title": "Design and Experimental Evaluation of Recycled Composite Materials for Renewable Energy Applications",
              "assigned": [users["poster_evaluator"]]})
@@ -150,6 +152,11 @@ def main():
             login(paper,"paper.judge")
             paper.get_by_text("My paper sessions").wait_for()
             check_layout(paper,"paper-handler",(320,390,1440))
+            paper.set_viewport_size({"width":390,"height":844})
+            paper.locator(".paper-contact summary").first.click()
+            assert paper.locator('a[href="tel:+923001234567"]').first.is_visible()
+            assert paper.locator('a[href="https://wa.me/923001234567"]').first.is_visible()
+            check_layout(paper,"paper-contact-open",(390,1440))
             paper.set_viewport_size({"width":390,"height":844})
             for field in paper.locator("[data-paper-mark]").all():
                 field.fill("10")

@@ -7,6 +7,7 @@ if (!url || new URL(url).hostname.includes("-pooler")) {
 }
 const sql=await readFile(new URL("../migrations/001-relational.sql",import.meta.url),"utf8");
 const steps=sql.split("\n-- migration-step\n").filter(s=>s.trim());
+const detailsSteps=(await readFile(new URL("../migrations/002-paper-details.sql",import.meta.url),"utf8")).split("\n-- migration-step\n").filter(s=>s.trim());
 const client=new pg.Client({connectionString:url,statement_timeout:60000,connectionTimeoutMillis:15000});
 try {
   await client.connect();
@@ -16,8 +17,10 @@ try {
   if (!applied) {
     for (const step of steps.slice(1)) await client.query(step);
   }
+  const {rows:[{detailsApplied}]}=await client.query('SELECT EXISTS(SELECT 1 FROM public.imec_schema_migrations WHERE version=2) AS "detailsApplied"');
+  if (!detailsApplied) for (const step of detailsSteps) await client.query(step);
   await client.query("COMMIT");
-  console.log(applied?"Relational migration already applied.":"Relational migration applied and data verified.");
+  console.log(applied && detailsApplied?"All migrations already applied.":"Relational migrations applied.");
 } catch (error) {
   await client.query("ROLLBACK").catch(()=>{});
   console.error("Migration failed. Changes rolled back.",error.code??error.name);

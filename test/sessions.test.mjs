@@ -74,7 +74,9 @@ test("live-shaped workflow: generate staff passwords, import sessions and assign
   await batch(admin,"papers",{csv:"code,title\nP-01,Heat\nP-02,Wind\nP-03,Steel"});
   await batch(admin,"paper_sessions",{csv:"paper_code,session_code\nP-01,S-01\nP-02,S-01\nP-03,S-02"});
   await batch(admin,"paper_sessions",{csv:"paper_code,session_code\nP-01,S-03"},false);
-  const state = await send(null,admin);
+  let state = await send(null,admin);
+  await send({action:"edit_paper_details", id:state.papers[0].id, affiliation:"Example University", contact_phone:"03001234567"},admin);
+  state = await send(null,admin);
   assert.equal(state.paperSessions.length,3);
   assert.equal(state.papers[0].chairs.length,1);
   await send({action:"save_session",...fixture,code:"s-01"},admin,409);
@@ -85,6 +87,8 @@ test("live-shaped workflow: generate staff passwords, import sessions and assign
   assert.deepEqual(preview.paperSessions.map(s=>s.code),["S-01","S-03"]);
   assert.ok(!("handlers" in preview.paperSessions[0]));
   assert.deepEqual(preview.papers.map(p=>p.code),["P-01","P-02"]);
+  assert.equal(preview.papers[0].contact_phone,"+923001234567");
+  assert.equal(preview.papers[0].affiliation,"Example University");
   assert.ok(!("users" in preview));
   assert.ok(!("results" in preview));
   assert.ok(!("posters" in preview));
@@ -95,6 +99,9 @@ test("live-shaped workflow: generate staff passwords, import sessions and assign
   assert.deepEqual(b.paperSessions.map(s=>s.code),["S-02"]);
   assert.ok(!("paperSessions" in poster));
   const paper = state.papers[0], unrelated = state.papers[2];
+  assert.equal(a.papers[0].contact_phone,"+923001234567");
+  assert.ok(!b.papers.some(p=>p.id===paper.id));
+  await send({action:"edit_paper_details",id:paper.id,affiliation:"Unauthorized"},a,403);
   const score = {action:"score",kind:"paper",id:paper.id,marks:[28.25,27,19.5,17.75],rubric:a.rubrics.paper};
   await send({...score,id:unrelated.id},a,403);
   await send(score,b,403);

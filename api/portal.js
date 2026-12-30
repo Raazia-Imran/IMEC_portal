@@ -8,6 +8,7 @@ import {
   digest,
   addUser,
   addItem,
+  editPaperDetails,
   savePaperSession,
   assignItem,
   saveRubric,
@@ -321,6 +322,9 @@ async function adminAction(d, p, session, user, ctx) {
       break;
     case "save_item":
       addItem(d, p);
+      break;
+    case "edit_paper_details":
+      editPaperDetails(d, p);
       break;
     case "assign":
       assignItem(d, p);

@@ -620,7 +620,7 @@ test("Excel download and imports preserve the administrator workflow", async () 
     "EXCEL-FORMULA",
     { formula: "1+1", result: 2 },
   ];
-  papers.sheet.getRow(6).values = ["EXCEL-EXTRA", "Extra column", "Unexpected"];
+  papers.sheet.getRow(6).values = ["EXCEL-EXTRA", "Extra column", "", "", "", "", "", "Unexpected"];
   papers.sheet.getRow(7).values = [
     "EXCEL-OK",
     { richText: [{ text: "Rich " }, { text: "text" }] },
