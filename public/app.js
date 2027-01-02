@@ -49,7 +49,6 @@ const templates = {
   session_handlers: ["session_code", "handler_username"],
   paper_sessions: ["paper_code", "session_code"],
   paper_assignments: ["paper_code", "chair_username"],
-  paper_rubric: ["criterion", "maximum"],
 };
 const input = (name, label, type = "text", extra = "") =>
   `<label>${label}<input name="${name}" type="${type}" required ${extra}></label>`;
@@ -167,7 +166,7 @@ function renderAdmin(html) {
     ["papers", "Papers"],
     ["posters", "Posters"],
     ["bulk", "Bulk Upload"],
-    ["rubrics", "Rubrics"],
+    ["rubrics", "Poster Rubric"],
     ["results", "Results"],
   ];
   if (!pages.some((p) => p[0] === page)) page = "home";
@@ -204,7 +203,7 @@ function dashboardContent() {
       "Poster evaluations",
       "Assign up to three evaluators per poster.",
     ],
-    ["rubrics", "Scoring rubrics", "Set criteria before evaluations begin."],
+    ["rubrics", "Poster rubric", "Set poster criteria before evaluations begin."],
     [
       "results",
       "Results",
@@ -313,6 +312,9 @@ function matches(item){
  const x=item.extra||{};
  return [item.code,item.title,item.venue,item.date,item.presenter_name,item.authors,item.affiliation,x.team,x.presenter_name,x.affiliation,...(x.members||[])].join(" ").toLowerCase().includes(query.trim().toLowerCase());
 }
+function presenterSummary(person){
+ return `<div class="paper-people"><b>${htmlText(person.presenter_name||"Not provided")}</b>${person.affiliation?`<span>${htmlText(person.affiliation)}</span>`:""}</div>`;
+}
 function roster(item,person){
  return `<div class="roster"><div>${paperPeople(person)}${paperContact(person)}</div>${teamInfo(item)}</div>`;
 }
@@ -333,7 +335,7 @@ function recordCard(item,kind,r,inSession=false){
  const staff=kind==="paper"?r.session?.code:state.users.filter(u=>item.evaluators.includes(u.id)).map(u=>u.name).join(", ");
  return `<article class="record"><div class="record-title"><div><span class="code">${htmlText(item.code)}</span><h3>${htmlText(item.title)}</h3></div>
  <span class="status ${r.complete?"complete":"pending"}">${r.complete?"Completed":"Pending"} · ${r.count}/${r.assigned}</span></div>
- ${roster(item,person)}<div class="record-foot"><span>${inSession?"":htmlText(staff||"Unassigned")+" · "}${r.average==null?"Awaiting marks":"Average "+r.average.toFixed(2)+" / "+maximum(kind)}</span><div class="actions">${actionButton("record-form","Edit "+kind+" details",item.id,kind)}${actionButton("assign-form",kind==="paper"?"Change session":"Assign evaluators",item.id,kind)}</div></div></article>`;
+ ${presenterSummary(person)}<div class="record-foot"><span>${inSession?"":htmlText(staff||"Unassigned")+" · "}${r.average==null?"Awaiting marks":"Average "+r.average.toFixed(2)+" / "+maximum(kind)}</span><div class="actions">${actionButton("record-form","Edit "+kind+" details",item.id,kind)}${actionButton("assign-form",kind==="paper"?"Change session":"Assign evaluators",item.id,kind)}</div></div></article>`;
 }
 function directory(){
  if(page==="sessions")return sessionList();
@@ -346,14 +348,15 @@ function directory(){
  const controls=`<div class="record-foot"><span>Showing ${offset+1}–${offset+shown.length} of ${rows.length}</span><div class="actions">${offset?actionButton("back-list","Previous"):""}${offset+limit<rows.length?actionButton("more-list","Next"):""}</div></div>`;
  if(!result)return controls+shown.map(({kind,r})=>recordCard(state[plural(kind)].find(i=>i.id===r.id),kind,r)).join("");
  return controls+kinds.map(kind=>{
- const entries=shown.filter(e=>e.kind===kind).map(({r})=>[
-   r.rank??"—",
-   `<span class="code">${htmlText(r.code)}</span><b>${htmlText(r.title)}</b>${kind==="paper"?`<small class="result-session">${htmlText(r.session?.code||"Unscheduled")}</small>`:""}`,
-   r.count+" / "+r.assigned,
-   r.complete?r.average.toFixed(2):"—",
-   `<span class="status ${r.complete?"complete":"pending"}">${r.complete?"Completed":r.assigned?"Pending":"Unassigned"}</span>`
- ]);
- return entries.length?`<section class="panel result-panel"><h2>${streamLabels[kind]}s</h2>${responsiveTable(kind+" results",["Rank","Submission","Evaluations","Score / "+maximum(kind),"Status"],entries,"","rankings")}</section>`:"";
+ const entries=shown.filter(e=>e.kind===kind).map(({r})=>{
+   const person=kind==="paper"?r:r.extra||{};
+   return [r.rank??"—",
+   `<span class="code">${htmlText(r.code)}</span><b>${htmlText(r.title)}</b>`,
+   presenterSummary(person),
+   htmlText(person.contact_phone||"—"),
+   r.complete?r.average.toFixed(2):`<span class="status pending">${r.assigned?"Pending":"Unassigned"}</span>`];
+ });
+ return entries.length?`<section class="panel result-panel"><h2>${streamLabels[kind]}s</h2>${responsiveTable(kind+" results",["Rank","Submission","Presenter / affiliation","Contact number","Marks / "+maximum(kind)],entries,"","rankings")}</section>`:"";
  }).join("");
 }
 function listing(title,kind){return toolbar(title,kind)+`<div id="directory">${directory()}</div>`}
@@ -383,12 +386,9 @@ function rubricEditor(kind, criteria) {
 function rubrics() {
   return (
     heading(
-      "Scoring rubrics",
-      "Set independent rubrics for papers and posters. Each locks after its first evaluation.",
-    ) +
-    ["paper", "poster"]
-      .map((k) => rubricEditor(k, editor[k] || state.rubrics[k]))
-      .join("")
+      "Poster rubric",
+      "Papers use one overall score out of "+maximum("paper")+". Configure criteria for posters only.",
+    ) + rubricEditor("poster", editor.poster || state.rubrics.poster)
   );
 }
 function noMatches(kind) {
@@ -419,12 +419,6 @@ const bulkGroups = [
     "Assignments",
     [
       ["paper_assignments", "Legacy unscheduled paper assignments"],
-    ],
-  ],
-  [
-    "Rubrics",
-    [
-      ["paper_rubric", "Paper rubric"],
     ],
   ],
 ];
@@ -466,7 +460,7 @@ function handlerPaperRow(paper, view, chosen, readOnly) {
   const total = score?.marks.reduce((sum, mark) => sum + mark, 0);
   const status = score ? `Submitted · ${Number(total.toFixed(2))} marks` : "Pending";
   const action = score ? "Complete" : `<button type="button" class="secondary small" data-act="mark-paper" data-id="${htmlText(paper.id)}" ${chosen?.id === paper.id ? 'aria-current="true"' : ""}>Enter marks</button>`;
-  return [`<span class="code">${htmlText(paper.code)}</span>`, htmlText(paper.title), roster(paper,paper),
+  return [`<span class="code">${htmlText(paper.code)}</span>`, htmlText(paper.title), readOnly?presenterSummary(paper):roster(paper,paper),
     `<span class="status ${score ? "complete" : "pending"}">${status}</span>`, ...(!readOnly ? [action] : [])];
 }
 function handlerSession(group, view, chosen, readOnly = false) {
@@ -486,8 +480,8 @@ function teamFields(kind,item={}) {
  const field=(key,label,type="text",value=x[key])=>`<label>${label}<input type="${type}" name="${key}" value="${htmlText(value)}" maxlength="${type==="url"?1500:150}"></label>`;
  return paperDetailsFields({...item,...x},kind)+`<div class="form-grid">${field("team","Team name")}${field("cnic","Presenter CNIC (optional)")}</div>
  <div class="form-grid">${Array.from({length:Math.max(4,names.length)},(_,i)=>field("member","Member "+(i+1),"text",names[i]||"")).join("")}</div>
- <div class="form-grid"><label>Participation<select name="mode"><option>In person</option><option ${x.mode==="Online"?"selected":""}>Online</option></select></label><div class="meeting" ${x.mode==="Online"?"":"hidden"}>${field("zoom","Zoom meeting URL","url")}</div>
- ${field("presentation","Presentation download URL","url")}${field("document",kind==="paper"?"Paper download URL":"Poster download URL","url")}</div><p class="help">Use HTTPS download links accessible to assigned staff. Keep identity details private.</p>`;
+ ${kind==="paper"?`<div class="form-grid"><label>Participation<select name="mode"><option>In person</option><option ${x.mode==="Online"?"selected":""}>Online</option></select></label><div class="meeting" ${x.mode==="Online"?"":"hidden"}>${field("zoom","Zoom meeting URL","url")}</div>
+ ${field("presentation","Presentation download URL","url")}${field("document","Paper download URL","url")}</div><p class="help">HTTPS links are for assigned session handlers.</p>`:""}`;
 }
 function teamInfo(item){
  const x=item.extra||{};
@@ -517,7 +511,7 @@ function evaluation() {
   const pending = items.filter(i => !scored.has(i.id));
   const chosen = pending.find(i => i.id === new URL(location.href).searchParams.get("item")) || pending[0];
   return heading("Poster evaluation", "Choose an assigned submission and rate each criterion. Each evaluation is submitted once.") +
-    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${items.length - pending.length}</strong><span>Completed</span></div></div>${!chosen ? emptyQueue(kind) : scorePanel(pending, chosen, kind, kind)}${items.filter(i=>scored.has(i.id)).map(i=>`<section class="panel"><h3>Completed · ${htmlText(i.code)} · ${htmlText(i.title)}</h3>${roster(i,i.extra||{})}</section>`).join("")}`;
+    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${items.length - pending.length}</strong><span>Completed</span></div></div>${!chosen ? emptyQueue(kind) : scorePanel(pending, chosen, kind, kind)}${items.filter(i=>scored.has(i.id)).map(i=>`<section class="panel"><h3>Completed · ${htmlText(i.code)} · ${htmlText(i.title)}</h3>${presenterSummary(i.extra||{})}</section>`).join("")}`;
 }
 function readCriteria(form) {
   return [...form.querySelectorAll(".rubric-edit-row")].map((_, i) => ({
@@ -986,10 +980,10 @@ function criterionRow(c, i) {
   return `<fieldset class="score-criterion"><legend>${htmlText(c.name)}</legend><p class="criterion-max">Maximum ${c.max} marks</p><div class="rating-grid">${levels.map((_, j) => performanceChoice(i, j, c)).join("")}</div></fieldset>`;
 }
 function scorePanel(pending, chosen, kind, rubric) {
-  return `<section class="panel"><label for="itemSelect">Submission to evaluate</label><select id="itemSelect" data-selected="${htmlText(chosen.id)}">${pending.map(i => submissionOption(i, chosen, kind)).join("")}</select></section><section class="panel"><span class="code">${htmlText(chosen.code)}</span><h2>${htmlText(chosen.title)}</h2>${roster(chosen,chosen.extra||{})}<p>Choose one rating for every criterion.</p><form data-action="score" data-confirm="Submit this final evaluation? You cannot change it afterwards." data-kind="${kind}" data-id="${htmlText(chosen.id)}"><div class="rating-form"><div class="matrix-head"><b>Criterion</b>${levels.map(l=>`<b>${l}</b>`).join("")}</div>${state.rubrics[rubric].map((c, i) => criterionRow(c, i)).join("")}</div>${scoreSummary(rubric)}<label>Remarks (optional)<textarea name="remarks" maxlength="1500" rows="3"></textarea></label><p class="help">Review your selections before submitting. Submitted evaluations cannot be changed.</p><button>Submit evaluation</button><p class="form-error" role="alert"></p></form></section>`;
+  return `<section class="panel"><label for="itemSelect">Submission to evaluate</label><select id="itemSelect" data-selected="${htmlText(chosen.id)}">${pending.map(i => submissionOption(i, chosen, kind)).join("")}</select></section><section class="panel"><span class="code">${htmlText(chosen.code)}</span><h2>${htmlText(chosen.title)}</h2>${presenterSummary(chosen.extra||{})}<p>Choose one rating for every criterion.</p><form data-action="score" data-confirm="Submit this final evaluation? You cannot change it afterwards." data-kind="${kind}" data-id="${htmlText(chosen.id)}"><div class="rating-form"><div class="matrix-head"><b>Criterion</b>${levels.map(l=>`<b>${l}</b>`).join("")}</div>${state.rubrics[rubric].map((c, i) => criterionRow(c, i)).join("")}</div>${scoreSummary(rubric)}<label>Remarks (optional)<textarea name="remarks" maxlength="1500" rows="3"></textarea></label><p class="help">Review your selections before submitting. Submitted evaluations cannot be changed.</p><button>Submit evaluation</button><p class="form-error" role="alert"></p></form></section>`;
 }
 function previewAssignment(item, view) {
-  return `<div>${teamInfo(item)}${paperPeople(item.extra||{})}${paperContact(item.extra||{})}</div><p><strong>${htmlText(item.code)}</strong> · ${htmlText(item.title)} · ${view.scores.some((s) => s.item_id === item.id) ? "Complete" : "Pending"}</p>`;
+  return `<div>${presenterSummary(item.extra||{})}</div><p><strong>${htmlText(item.code)}</strong> · ${htmlText(item.title)} · ${view.scores.some((s) => s.item_id === item.id) ? "Complete" : "Pending"}</p>`;
 }
 function previewGroup(k, view) {
   return `<h3>${streamLabels[k]}</h3>${view[plural(k)].map((item) => previewAssignment(item, view)).join("")}`;
