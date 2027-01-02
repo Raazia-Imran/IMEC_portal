@@ -54,14 +54,14 @@ const input = (name, label, type = "text", extra = "") =>
   `<label>${label}<input name="${name}" type="${type}" required ${extra}></label>`;
 const heading = (title, sub) =>
   `<div class="page-heading"><div><h1>${title}</h1><p>${sub}</p></div><span class="live-tag">15–16 Jan 2027</span></div>`;
-// Mobile tables retain accessible headers and turn each row into a labeled card.
-function responsiveTable(label, headings, rows, emptyMessage, variant = "") {
+// Keep one landscape-oriented table, including on mobile. Only its own region scrolls.
+function landscapeTable(label, headings, rows, emptyMessage, variant = "") {
   const body = rows.map(cells =>
     `<tr role="row">${cells.map((cell, i) =>
       `<td role="cell" data-label="${htmlText(headings[i])}"><div class="cell-content">${cell}</div></td>`
     ).join("")}</tr>`
   ).join("") || `<tr role="row"><td role="cell" class="empty-cell" colspan="${headings.length}">${htmlText(emptyMessage)}</td></tr>`;
-  return `<div class="table-scroll"><table role="table" aria-label="${htmlText(label)}" class="responsive-table ${variant}">
+  return `<p class="table-scroll-hint" aria-hidden="true">Swipe or scroll across to view all columns.</p><div class="table-scroll landscape-scroll" role="region" aria-label="${htmlText(label)}" tabindex="0"><table role="table" aria-label="${htmlText(label)}" class="responsive-table landscape-table ${variant}">
     <thead role="rowgroup"><tr role="row">${headings.map(h => `<th role="columnheader" scope="col">${htmlText(h)}</th>`).join("")}</tr></thead>
     <tbody role="rowgroup">${body}</tbody></table></div>`;
 }
@@ -266,15 +266,10 @@ function paperDetailsFields(p = {},kind="paper") {
     `<label>${label}<input name="${key}" type="${type}" maxlength="${max}" value="${htmlText(p[key])}" ${hint}></label>`;
   return `<div class="form-grid paper-fields">${kind==="paper"?field("authors", "Authors", 500):""}${field("presenter_name", "Presenting / contact author", 150)}${field("affiliation", "University / affiliation", 300)}${field("contact_phone", "Contact phone / WhatsApp", 40, "tel", 'placeholder="+92 300 1234567"')}${field("contact_email", "Contact email", 254, "email")}</div>`;
 }
-function paperPeople(p) {
-  return `<div class="paper-people">${p.presenter_name ? `<b>${htmlText(p.presenter_name)}</b>` : ""}${p.authors ? `<span><small>Authors:</small> ${htmlText(p.authors)}</span>` : ""}${p.affiliation ? `<span><small>Affiliation:</small> ${htmlText(p.affiliation)}</span>` : ""}${!p.presenter_name && !p.authors && !p.affiliation ? "Not provided" : ""}</div>`;
-}
 function paperContact(p) {
   const phone = /^\+[1-9]\d{7,14}$/.test(p.contact_phone || "") ? p.contact_phone : "";
-  const email = p.contact_email || "";
-  if (!phone && !email) return '<span class="help">Not provided</span>';
-  const call = phone ? `<a href="tel:${htmlText(phone)}">Call ${htmlText(phone)}</a><a href="https://wa.me/${phone.slice(1)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : "";
-  return `<div class="paper-contact"><div class="contact-links">${call}${email ? `<a href="mailto:${htmlText(encodeURIComponent(email).replace("%40", "@"))}">${htmlText(email)}</a>` : ""}</div></div>`;
+  if (!phone) return "—";
+  return `<div class="table-contact"><a href="tel:${htmlText(phone)}" aria-label="Call ${htmlText(phone)}">${htmlText(phone)}</a><a href="https://wa.me/${phone.slice(1)}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>`;
 }
 let selectedSession="", statusFilter="", resultsKind="all";
 const actionButton=(act,label,id="",kind="",primary=false)=>
@@ -315,27 +310,38 @@ function matches(item){
 function presenterSummary(person){
  return `<div class="paper-people"><b>${htmlText(person.presenter_name||"Not provided")}</b>${person.affiliation?`<span>${htmlText(person.affiliation)}</span>`:""}</div>`;
 }
-function roster(item,person){
- return `<div class="roster"><div>${paperPeople(person)}${paperContact(person)}</div>${teamInfo(item)}</div>`;
+function submissionCode(item){return `<span class="code">${htmlText(item.code)}</span>`}
+function submissionTitle(item){return `<b>${htmlText(item.title)}</b>`}
+function presenterName(person){return htmlText(person.presenter_name||"—")}
+function affiliationName(person){return htmlText(person.affiliation||"—")}
+function participation(item){return htmlText(item.extra?.mode||"In person")}
+function managementTable(kind,records,inSession=false){
+ const isPaper=kind==="paper";
+ const headings=[isPaper?"Paper code":"Poster code","Title","Presenter","Affiliation",...(isPaper?["Participation",...(!inSession?["Session"]:[])]:["Evaluators"]),"Evaluation","Actions"];
+ const rows=records.map(({item,r})=>{
+   const person=isPaper?item:item.extra||{};
+   const assigned=isPaper?r.session?.code:state.users.filter(u=>item.evaluators.includes(u.id)).map(u=>u.name).join(", ");
+   const progress=r.complete?"Completed":r.assigned?"Pending":"Unassigned";
+   const evaluation=`<div class="table-stack"><span class="status ${r.complete?"complete":"pending"}">${progress} · ${r.count}/${r.assigned}</span>${r.complete?`<strong>${r.average.toFixed(2)} / ${maximum(kind)}</strong>`:""}</div>`;
+   return [submissionCode(item),submissionTitle(item),presenterName(person),affiliationName(person),
+     ...(isPaper?[participation(item),...(!inSession?[htmlText(assigned||"Unscheduled")]:[])]:[htmlText(assigned||"Unassigned")]),
+     evaluation,`<div class="table-actions">${actionButton("record-form","Edit "+kind+" details",item.id,kind)}${actionButton("assign-form",isPaper?"Change session":"Assign evaluators",item.id,kind)}</div>`];
+ });
+ return landscapeTable(streamLabels[kind]+" management",headings,rows,"No submissions assigned.",isPaper?(inSession?"session-paper-list":"paper-management-list"):"poster-management-list");
 }
 function sessionList(){
  const sessions=state.paperSessions.filter(s=>matches(s)||state.papers.some(p=>p.sessionId===s.id&&matches(p)));
  const active=sessions.find(s=>s.id===selectedSession)||sessions[0];
  if(!active)return empty(query?"No matching sessions.":"Create a session to start scheduling papers.");
- const papers=state.papers.filter(p=>p.sessionId===active.id);
- const handlers=state.users.filter(u=>active.handlers.includes(u.id));
- return `<div class="agenda"><aside aria-label="Session list">${sessions.map(s=>`<button data-act="choose-session" data-id="${htmlText(s.id)}" aria-pressed="${active===s}"><small>${htmlText(s.code)} · ${htmlText(s.startTime)}</small>${htmlText(s.title)}<small>${htmlText(s.date)} · ${htmlText(s.venue)}</small></button>`).join("")}</aside>
- <section class="panel"><div class="section-head"><h2>${htmlText(active.title)}</h2>${actionButton("session-form","Edit session",active.id)}</div>${sessionSchedule(active)}
- <p>Handlers · ${handlers.map(u=>htmlText(u.name)).join(", ")||"Unassigned"}</p>
- <div class="section-head"><h3>Papers (${papers.length})</h3><button class="secondary small" data-page="papers">Manage papers</button></div>
- ${papers.map(p=>recordCard(p,"paper",state.results.paper.find(r=>r.id===p.id),true)).join("")||empty("Use Manage papers to schedule a paper here.")}</section></div>`;
-}
-function recordCard(item,kind,r,inSession=false){
- const person=kind==="paper"?item:item.extra||{};
- const staff=kind==="paper"?r.session?.code:state.users.filter(u=>item.evaluators.includes(u.id)).map(u=>u.name).join(", ");
- return `<article class="record"><div class="record-title"><div><span class="code">${htmlText(item.code)}</span><h3>${htmlText(item.title)}</h3></div>
- <span class="status ${r.complete?"complete":"pending"}">${r.complete?"Completed":"Pending"} · ${r.count}/${r.assigned}</span></div>
- ${presenterSummary(person)}<div class="record-foot"><span>${inSession?"":htmlText(staff||"Unassigned")+" · "}${r.average==null?"Awaiting marks":"Average "+r.average.toFixed(2)+" / "+maximum(kind)}</span><div class="actions">${actionButton("record-form","Edit "+kind+" details",item.id,kind)}${actionButton("assign-form",kind==="paper"?"Change session":"Assign evaluators",item.id,kind)}</div></div></article>`;
+ const records=state.papers.filter(p=>p.sessionId===active.id).map(item=>({item,r:state.results.paper.find(r=>r.id===item.id)}));
+ const scheduleRows=sessions.map(s=>[
+   submissionCode(s),submissionTitle(s),htmlText(s.date),htmlText(s.startTime+"–"+s.endTime),htmlText(s.venue),
+   htmlText(state.users.filter(u=>s.handlers.includes(u.id)).map(u=>u.name).join(", ")||"Unassigned"),
+   String(state.papers.filter(p=>p.sessionId===s.id).length),
+   `<div class="table-actions"><button type="button" class="${active===s?"":"secondary "}small" data-act="choose-session" data-id="${htmlText(s.id)}" aria-pressed="${active===s}">View papers</button>${actionButton("session-form","Edit session",s.id)}</div>`
+ ]);
+ return `<section class="panel table-panel">${landscapeTable("Paper sessions",["Session code","Title","Date (PKT)","Time (PKT)","Venue","Session handlers","Papers","Actions"],scheduleRows,"No sessions.","session-schedule-list")}</section>
+ <section class="panel table-panel"><div class="section-head"><h2 id="session-paper-heading" tabindex="-1">${htmlText(active.code)} · ${htmlText(active.title)} — Papers (${records.length})</h2><button class="secondary small" data-page="papers">Manage papers</button></div>${managementTable("paper",records,true)}</section>`;
 }
 function directory(){
  if(page==="sessions")return sessionList();
@@ -344,19 +350,21 @@ function directory(){
  const rows=kinds.flatMap(kind=>state.results[kind].filter(r=>matches(r)&&(!statusFilter||r.complete===(statusFilter==="complete"))).map(r=>({kind,r})));
  if(!rows.length)return empty("No matching submissions.");
  if(offset>=rows.length)offset=0;
- const limit=result?25:8,shown=rows.slice(offset,offset+limit);
+ const limit=25,shown=rows.slice(offset,offset+limit);
  const controls=`<div class="record-foot"><span>Showing ${offset+1}–${offset+shown.length} of ${rows.length}</span><div class="actions">${offset?actionButton("back-list","Previous"):""}${offset+limit<rows.length?actionButton("more-list","Next"):""}</div></div>`;
- if(!result)return controls+shown.map(({kind,r})=>recordCard(state[plural(kind)].find(i=>i.id===r.id),kind,r)).join("");
+ if(!result)return controls+`<section class="panel table-panel">${managementTable(kinds[0],shown.map(({kind,r})=>({item:state[plural(kind)].find(i=>i.id===r.id),r})))}</section>`;
  return controls+kinds.map(kind=>{
  const entries=shown.filter(e=>e.kind===kind).map(({r})=>{
    const person=kind==="paper"?r:r.extra||{};
    return [r.rank??"—",
-   `<span class="code">${htmlText(r.code)}</span><b>${htmlText(r.title)}</b>`,
-   presenterSummary(person),
+   submissionCode(r),
+   submissionTitle(r),
+   presenterName(person),
+   affiliationName(person),
    htmlText(person.contact_phone||"—"),
    r.complete?r.average.toFixed(2):`<span class="status pending">${r.assigned?"Pending":"Unassigned"}</span>`];
  });
- return entries.length?`<section class="panel result-panel"><h2>${streamLabels[kind]}s</h2>${responsiveTable(kind+" results",["Rank","Submission","Presenter / affiliation","Contact number","Marks / "+maximum(kind)],entries,"","rankings")}</section>`:"";
+ return entries.length?`<section class="panel result-panel"><h2>${streamLabels[kind]}s</h2>${landscapeTable(kind+" results",["Rank",streamLabels[kind]+" code","Title","Presenter","Affiliation","Contact number","Marks / "+maximum(kind)],entries,"","rankings")}</section>`:"";
  }).join("");
 }
 function listing(title,kind){return toolbar(title,kind)+`<div id="directory">${directory()}</div>`}
@@ -455,21 +463,38 @@ function handlerGroups(view) {
   if (unscheduled.length) sessions.push({session: null, papers: unscheduled});
   return sessions;
 }
+function tableLink(href,label,description=label){
+ return typeof href==="string"&&href.startsWith("https://")?`<a class="table-link" target="_blank" rel="noopener noreferrer" href="${htmlText(href)}" aria-label="${htmlText(description)}">${htmlText(label)}</a>`:"";
+}
+function paperMeeting(paper){
+ const x=paper.extra||{};
+ if(x.mode!=="Online")return "—";
+ const label=x.zoom==="https://zoom.us/test"?"Open Zoom test":"Join Zoom";
+ return tableLink(x.zoom,label)||"Not provided";
+}
+function paperFiles(paper){
+ const x=paper.extra||{};
+ const demo=(isDoc,label)=>x.demo===true?`<button type="button" class="secondary small" data-act="demo-file" ${isDoc?'data-doc="true"':""} data-title="${htmlText(paper.title)}" aria-label="Download sample ${label.toLowerCase()}">${label}</button>`:"";
+ const presentation=tableLink(x.presentation,"Presentation","Download presentation")||demo(false,"Presentation");
+ const document=tableLink(x.document,"Document","Download document")||demo(true,"Document");
+ return presentation||document?`<div class="table-actions">${presentation}${document}</div>`:"—";
+}
 function handlerPaperRow(paper, view, chosen, readOnly) {
   const score = view.scores.find(s => s.kind === "paper" && s.item_id === paper.id);
   const total = score?.marks.reduce((sum, mark) => sum + mark, 0);
   const status = score ? `Submitted · ${Number(total.toFixed(2))} marks` : "Pending";
-  const action = score ? "Complete" : `<button type="button" class="secondary small" data-act="mark-paper" data-id="${htmlText(paper.id)}" ${chosen?.id === paper.id ? 'aria-current="true"' : ""}>Enter marks</button>`;
-  return [`<span class="code">${htmlText(paper.code)}</span>`, htmlText(paper.title), readOnly?presenterSummary(paper):roster(paper,paper),
-    `<span class="status ${score ? "complete" : "pending"}">${status}</span>`, ...(!readOnly ? [action] : [])];
+  const action = score||readOnly ? "" : `<button type="button" class="secondary small" data-act="mark-paper" data-id="${htmlText(paper.id)}" ${chosen?.id === paper.id ? 'aria-current="true"' : ""}>Enter marks</button>`;
+  return [submissionCode(paper),submissionTitle(paper),presenterName(paper),affiliationName(paper),
+    ...(!readOnly?[paperContact(paper)]:[]),participation(paper),...(!readOnly?[paperMeeting(paper),paperFiles(paper)]:[]),
+    `<div class="table-stack"><span class="status ${score?"complete":"pending"}">${status}</span>${action}</div>`];
 }
 function handlerSession(group, view, chosen, readOnly = false) {
   const {session, papers} = group;
   const completed = papers.filter(p => view.scores.some(s => s.kind === "paper" && s.item_id === p.id)).length;
-  const headings = ["Paper code", "Title", "Team and contact", "Status", ...(!readOnly ? ["Marks"] : [])];
+  const headings = ["Paper code","Title","Presenter","Affiliation",...(!readOnly?["Contact number"]:[]),"Participation",...(!readOnly?["Online meeting","Files"]:[]),"Evaluation"];
   const rows = papers.map(p => handlerPaperRow(p, view, chosen, readOnly));
-  return `<section class="panel"><div class="section-head"><div>${session ? `<span class="code">${htmlText(session.code)}</span><h2>${htmlText(session.title)}</h2>${sessionSchedule(session)}` : '<h2>Unscheduled papers</h2><p>Ask the administrator to confirm the venue and time.</p>'}</div><span class="pill">${completed} / ${papers.length} marked</span></div>
-    ${responsiveTable("Session papers", headings, rows, "No papers assigned to this session yet.", "staff-list")}
+  return `<section class="panel table-panel"><div class="section-head"><div>${session ? `<span class="code">${htmlText(session.code)}</span><h2>${htmlText(session.title)}</h2>${sessionSchedule(session)}` : '<h2>Unscheduled papers</h2><p>Ask the administrator to confirm the venue and time.</p>'}</div><span class="pill">${completed} / ${papers.length} marked</span></div>
+    ${landscapeTable("Session papers", headings, rows, "No papers assigned to this session yet.", readOnly?"handler-preview-list":"staff-list")}
     </section>`;
 }
 function scoreSummary(kind) {
@@ -482,13 +507,6 @@ function teamFields(kind,item={}) {
  <div class="form-grid">${Array.from({length:Math.max(4,names.length)},(_,i)=>field("member","Member "+(i+1),"text",names[i]||"")).join("")}</div>
  ${kind==="paper"?`<div class="form-grid"><label>Participation<select name="mode"><option>In person</option><option ${x.mode==="Online"?"selected":""}>Online</option></select></label><div class="meeting" ${x.mode==="Online"?"":"hidden"}>${field("zoom","Zoom meeting URL","url")}</div>
  ${field("presentation","Presentation download URL","url")}${field("document","Paper download URL","url")}</div><p class="help">HTTPS links are for assigned session handlers.</p>`:""}`;
-}
-function teamInfo(item){
- const x=item.extra||{};
- const sample=x.demo===true ? `<button type="button" class="secondary small" data-act="demo-file" data-title="${htmlText(item.title)}">Download sample presentation</button><button type="button" class="secondary small" data-act="demo-file" data-doc="true" data-title="${htmlText(item.title)}">Download sample document</button>`:"";
- const link=(href,label)=>href&&href.startsWith("https://")?`<a target="_blank" rel="noopener noreferrer" href="${htmlText(href)}">${label}</a>`:"";
- return `<div class="team-info"><strong>${htmlText(x.team)}</strong>${x.members?.length?htmlText(x.members.join(" · ")):""}
- <span>${htmlText(x.mode||"In person")}</span>${x.mode==="Online"?link(x.zoom,x.zoom==="https://zoom.us/test"?"Open Zoom test":"Join Zoom"):""}${link(x.presentation,"Download presentation")}${link(x.document,"Download document")}${sample}</div>`;
 }
 function paperScorePanel(paper) {
  const max=Number(maximum("paper").toFixed(2));
@@ -634,8 +652,8 @@ function updateScore(form) {
 }
 async function navigation(button, act) {
   if(["session-form","record-form","assign-form"].includes(act))return manageRecord(act,button.dataset.kind,button.dataset.id);
-  if(act==="choose-session"){selectedSession=button.dataset.id;refreshList();return}
-  if(["more-list","back-list"].includes(act)){offset+=(act==="more-list"?1:-1)*(page==="results"?25:8);refreshList();return}
+  if(act==="choose-session"){selectedSession=button.dataset.id;refreshList();document.querySelector("#session-paper-heading")?.focus();return}
+  if(["more-list","back-list"].includes(act)){offset+=(act==="more-list"?1:-1)*25;refreshList();return}
   if(act==="demo-file"){
     const doc=button.dataset.doc, title=button.dataset.title;
     const body=doc?title+"\nIMEC rehearsal document. Fictional example for download testing.":`<!doctype html><meta charset="utf-8"><title>IMEC rehearsal</title><style>body{background:#073138;color:white;padding:8vw;font:3vw system-ui}h1{max-width:22ch}</style>IMEC · Demo presentation<h1>${htmlText(title)}</h1>Sample slide for download testing`;
