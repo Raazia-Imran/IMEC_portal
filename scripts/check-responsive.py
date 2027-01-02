@@ -61,10 +61,12 @@ def prepare():
              "title": "Heat transfer and performance optimisation in a high-efficiency sustainable thermal energy recovery system" + (" — long title stress test" if i else ""),
              "sessionId": sid, "authors": "Author A; Author B", "presenter_name": "Author A",
              "affiliation": "University of Engineering and Technology, Department of Mechanical Engineering",
-             "contact_phone": "03001234567", "contact_email": "presenter@example.test"})
+             "contact_phone": "03001234567", "contact_email": "presenter@example.test",
+             "presentation": "https://example.test/presentation", "document": "https://example.test/paper"})
         api({"action": "save_item", "kind": "poster", "code": f"POST-{i+1:03d}",
              "title": "Design and Experimental Evaluation of Recycled Composite Materials for Renewable Energy Applications",
-             "assigned": [users["poster_evaluator"]]})
+             "assigned": [users["poster_evaluator"]], "presentation": "https://example.test/poster-presentation",
+             "document": "https://example.test/poster"})
     api({"action": "activate_staff_accounts"})
 
 
@@ -159,9 +161,17 @@ def main():
                         assert admin.locator("dialog").evaluate("(d)=>d.scrollWidth<=d.clientWidth+1"),action
                         admin.get_by_role("button",name="Cancel",exact=True).click()
                     print("PASS search and controls",name,flush=True)
+                    if name in ("papers","posters"):
+                        assert admin.get_by_role("link",name="Download presentation").first.is_visible()
+                        assert admin.get_by_role("link",name="Download document").first.is_visible()
                     if name=="results":
+                        assert admin.locator("#directory .roster, #directory .team-info, #directory a").count()==0
+                        assert admin.get_by_role("columnheader",name="Status").count()==2
+                        assert not admin.locator("#report-scope").is_visible()
                         for scope in ["all","paper","poster","sessions","staff","pending"]:
                             if scope!="all":
+                                if not admin.locator("#report-scope").is_visible():
+                                    admin.get_by_text("More Excel reports",exact=True).click()
                                 admin.locator("#report-scope").select_option(scope)
                             with admin.expect_download() as info:
                                 admin.get_by_role("button",name="Download full Excel" if scope=="all" else "Download report",exact=True).click()
@@ -173,6 +183,10 @@ def main():
                                 assert "Summary" in names and "Pending work" in names
                                 if scope=="all":
                                     assert len(names)==10
+                                elif scope in ("paper","sessions"):
+                                    assert "Posters" not in names and "Poster evaluations" not in names
+                                elif scope=="poster":
+                                    assert "Papers" not in names and "Paper evaluations" not in names
                             print("PASS Excel download",scope,flush=True)
             admin.goto(ORIGIN+"?page=users")
             admin.get_by_role("button",name="Preview assignments").first.click()
