@@ -478,7 +478,7 @@ function scoreSummary(kind) {
 function teamFields(kind,item={}) {
  const x=item.extra||{}, names=x.members||[];
  const field=(key,label,type="text",value=x[key])=>`<label>${label}<input type="${type}" name="${key}" value="${htmlText(value)}" maxlength="${type==="url"?1500:150}"></label>`;
- return paperDetailsFields({...item,...x},kind)+`<div class="form-grid">${field("team","Team name")}${field("cnic","Presenter CNIC (optional)")}</div>
+ return paperDetailsFields({...item,...x},kind)+`${field("team","Team name")}
  <div class="form-grid">${Array.from({length:Math.max(4,names.length)},(_,i)=>field("member","Member "+(i+1),"text",names[i]||"")).join("")}</div>
  ${kind==="paper"?`<div class="form-grid"><label>Participation<select name="mode"><option>In person</option><option ${x.mode==="Online"?"selected":""}>Online</option></select></label><div class="meeting" ${x.mode==="Online"?"":"hidden"}>${field("zoom","Zoom meeting URL","url")}</div>
  ${field("presentation","Presentation download URL","url")}${field("document","Paper download URL","url")}</div><p class="help">HTTPS links are for assigned session handlers.</p>`:""}`;
@@ -488,7 +488,6 @@ function teamInfo(item){
  const sample=x.demo===true ? `<button type="button" class="secondary small" data-act="demo-file" data-title="${htmlText(item.title)}">Download sample presentation</button><button type="button" class="secondary small" data-act="demo-file" data-doc="true" data-title="${htmlText(item.title)}">Download sample document</button>`:"";
  const link=(href,label)=>href&&href.startsWith("https://")?`<a target="_blank" rel="noopener noreferrer" href="${htmlText(href)}">${label}</a>`:"";
  return `<div class="team-info"><strong>${htmlText(x.team)}</strong>${x.members?.length?htmlText(x.members.join(" · ")):""}
- ${x.cnic?`<span>CNIC · ${htmlText(x.cnic)}</span>`:""}
  <span>${htmlText(x.mode||"In person")}</span>${x.mode==="Online"?link(x.zoom,x.zoom==="https://zoom.us/test"?"Open Zoom test":"Join Zoom"):""}${link(x.presentation,"Download presentation")}${link(x.document,"Download document")}${sample}</div>`;
 }
 function paperScorePanel(paper) {
