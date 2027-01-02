@@ -18,7 +18,9 @@ import {
   prepareHash,
   importRows,
 } from "../lib/domain.js";
-import { credentialsWorkbook, conferenceWorkbook, excelRows, excelTemplate } from "../lib/workbook.js";
+// Login, sign-out and normal portal requests do not need the Excel/ZIP parser.
+// Load it only when an authorized administrator requests a workbook.
+const workbookTools = () => import("../lib/workbook.js");
 const secureEqual = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
@@ -113,7 +115,7 @@ async function prepareMutation(request, rawCookie, p, readOnly, upload) {
   if (!upload) return { preparedHash: await prepareHash(p.password) };
   if (typeof p.type !== "string") throw new PortalError("Select a template.");
   const rows =
-    p.csv !== undefined ? csvData(p) : await excelRows(p.type, p.workbook);
+    p.csv !== undefined ? csvData(p) : await (await workbookTools()).excelRows(p.type, p.workbook);
   const receipt = digest(JSON.stringify([session.hash, p.type, rows]));
   if (action === "commit_import" && !secureEqual(p.receipt, receipt))
     throw new PortalError("Preview this file before importing.", 409);
@@ -284,7 +286,7 @@ async function processImport(d, p, readOnly, { rows, hashes, receipt, generated 
     Object.assign(report, { receipt, ready: rows.length, accepted: 0 });
     if (generated.length) report.generatedCount = generated.length;
   } else {
-    if (generated.length) report.generatedWorkbook = await credentialsWorkbook(generated);
+    if (generated.length) report.generatedWorkbook = await (await workbookTools()).credentialsWorkbook(generated);
     Object.assign(d, draft);
   }
   return { body: { ok: true, report } };
@@ -333,9 +335,9 @@ async function adminAction(d, p, session, user, ctx) {
       saveRubric(d, p);
       break;
     case "excel_results":
-      return {body:{workbook: await conferenceWorkbook(publicState(d,user),p.scope)}};
+      return {body:{workbook: await (await workbookTools()).conferenceWorkbook(publicState(d,user),p.scope)}};
     case "excel_template":
-      return { body: { ok: true, workbook: await excelTemplate(p.type) } };
+      return { body: { ok: true, workbook: await (await workbookTools()).excelTemplate(p.type) } };
     default:
       throw new PortalError("Unknown action.");
   }
