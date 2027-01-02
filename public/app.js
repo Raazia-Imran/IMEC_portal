@@ -492,8 +492,8 @@ function teamInfo(item){
  <span>${htmlText(x.mode||"In person")}</span>${x.mode==="Online"?link(x.zoom,x.zoom==="https://zoom.us/test"?"Open Zoom test":"Join Zoom"):""}${link(x.presentation,"Download presentation")}${link(x.document,"Download document")}${sample}</div>`;
 }
 function paperScorePanel(paper) {
- const max=Number(maximum("paper").toFixed(2)),session=state.paperSessions.find(s=>s.id===paper.sessionId);
- return `<button class="secondary small" data-act="close">Close</button><h2 id="scoreTitle">${htmlText(paper.code)} · ${htmlText(paper.title)}</h2>${session?sessionSchedule(session):""}${paperPeople(paper)}${paperContact(paper)}${teamInfo(paper)}
+ const max=Number(maximum("paper").toFixed(2));
+ return `<button class="secondary small" data-act="close">Close</button><h2 id="scoreTitle">${htmlText(paper.code)} · ${htmlText(paper.title)}</h2>
  <form data-action="score" data-kind="paper" data-id="${htmlText(paper.id)}" data-confirm="Submit these final marks? This cannot be undone."><label>Total marks out of ${max}<input name="total" type="number" required min="0" max="${max}" step="0.01" inputmode="decimal"></label><label>Remarks (optional)<textarea name="remarks" maxlength="1500"></textarea></label><button>Submit evaluation</button><p class="form-error" role="alert"></p></form>`;
 }
 function handlerEvaluation() {
