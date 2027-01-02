@@ -93,11 +93,13 @@ def check_layout(page, title, screenshot_widths=()):
 
 
 def login(page, username):
+    start=time.monotonic()
     page.goto(ORIGIN)
     page.locator('input[name="username"]').fill(username)
     page.locator('input[name="password"]').fill(PASSWORD)
     page.get_by_role("button", name="Sign in", exact=True).click()
     page.get_by_role("button", name="Sign out").wait_for()
+    print("Local open and login",username,round(time.monotonic()-start,2),flush=True)
 
 
 def main():
@@ -158,10 +160,10 @@ def main():
             assert paper.locator('a[href="https://wa.me/923001234567"]').first.is_visible()
             check_layout(paper,"paper-contact-open",(390,1440))
             paper.set_viewport_size({"width":390,"height":844})
-            for field in paper.locator("[data-paper-mark]").all():
-                field.fill("10")
-            assert paper.locator("#criteriaProgress").inner_text()=="4 / 4 criteria"
-            assert paper.locator("#matrixTotal").inner_text()=="40"
+            paper.get_by_role("button",name="Enter marks").first.click()
+            paper.locator('dialog input[name="total"]').fill("40")
+            check_layout(paper,"paper-popup",(390,))
+            paper.set_viewport_size({"width":390,"height":844})
             paper.get_by_role("button",name="Submit evaluation").click()
             paper.get_by_text("Submitted · 40 marks",exact=True).wait_for()
             print("PASS mobile paper submission",flush=True)
@@ -181,7 +183,7 @@ def main():
             poster.close()
             browser.close()
             assert not errors, errors
-            print(f"PASS total {12*len(SIZES)} layout checks plus mobile scoring and strict CSP",flush=True)
+            print(f"PASS total {14*len(SIZES)} layout checks plus mobile scoring and strict CSP",flush=True)
     finally:
         server.terminate()
         server.wait(timeout=10)

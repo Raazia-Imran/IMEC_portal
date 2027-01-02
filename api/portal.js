@@ -216,7 +216,7 @@ function login(
     csrf: randomBytes(24).toString("hex"),
     expires: now + 28800000,
   });
-  return { cookie: sessionCookie(token), body: { ok: true } };
+  return { cookie: sessionCookie(token), body: { ok: true, workspace:{...publicState(d,found),csrf:d.sessions.at(-1).csrf,localDemo:isMemory()} } };
 }
 function staffAccess(d, action) {
   const activate = action === "activate_staff_accounts";

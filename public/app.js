@@ -99,17 +99,21 @@ async function api(payload) {
   return body;
 }
 async function load() {
+  const previous=state;
   try {
     const res = await fetch("/api/portal", {
         cache: "no-store",
         signal: AbortSignal.timeout(25000),
       }),
       body = await res.json();
+    if(previous!==state)return;
     if (!res.ok) throw new Error(body.error);
+    if(!body.user && !body.needsSetup && state && !state.user && !state.needsSetup && !body.localDemo) return;
     state = body;
     editor = {};
     render();
   } catch (e) {
+    if(previous!==state)return;
     app.innerHTML = `<section class="panel narrow"><span class="eyebrow">CONNECTION NEEDED</span><h1>Let's connect your portal</h1><p>${htmlText(e.message)}</p><p>Your conference workspace needs its database connection before sign-in can open.</p><button data-act="retry">Try again</button></section>`;
   } finally {
     app.setAttribute("aria-busy", "false");
@@ -258,10 +262,10 @@ function sessionForm(s = {}) {
     ${sessionField("endTime", "End time (PKT)", s.endTime, "time")}
     </div>${staffChecks("paper", s.handlers ?? [])}<button>${s.id ? "Save session" : "Create session"}</button><p class="form-error" role="alert"></p></form>`;
 }
-function paperDetailsFields(p = {}) {
+function paperDetailsFields(p = {},kind="paper") {
   const field = (key, label, max, type = "text", hint = "") =>
     `<label>${label}<input name="${key}" type="${type}" maxlength="${max}" value="${htmlText(p[key])}" ${hint}></label>`;
-  return `<div class="form-grid paper-fields">${field("authors", "Authors", 500)}${field("presenter_name", "Presenting / contact author", 150)}${field("affiliation", "University / affiliation", 300)}${field("contact_phone", "Contact phone / WhatsApp", 40, "tel", 'placeholder="+92 300 1234567"')}${field("contact_email", "Contact email", 254, "email")}</div>`;
+  return `<div class="form-grid paper-fields">${kind==="paper"?field("authors", "Authors", 500):""}${field("presenter_name", "Presenting / contact author", 150)}${field("affiliation", "University / affiliation", 300)}${field("contact_phone", "Contact phone / WhatsApp", 40, "tel", 'placeholder="+92 300 1234567"')}${field("contact_email", "Contact email", 254, "email")}</div>`;
 }
 function paperPeople(p) {
   return `<div class="paper-people">${p.presenter_name ? `<b>${htmlText(p.presenter_name)}</b>` : ""}${p.authors ? `<span><small>Authors:</small> ${htmlText(p.authors)}</span>` : ""}${p.affiliation ? `<span><small>Affiliation:</small> ${htmlText(p.affiliation)}</span>` : ""}${!p.presenter_name && !p.authors && !p.affiliation ? "Not provided" : ""}</div>`;
@@ -278,7 +282,7 @@ function adminSession(s) {
   const handlers = state.users.filter(u => s.handlers.includes(u.id));
   const paperRows = papers.map(p => {
     const result = state.results.paper.find(r => r.id === p.id);
-    return [htmlText(p.code), htmlText(p.title), paperPeople(p), paperContact(p), `${result.count} / ${result.assigned}`];
+    return [htmlText(p.code), htmlText(p.title), paperPeople(p)+teamInfo(p), paperContact(p), `${result.count} / ${result.assigned}`];
   });
   return `<section class="panel"><div class="section-head"><div><span class="code">${htmlText(s.code)}</span><h2>${htmlText(s.title)}</h2>${sessionSchedule(s)}</div><span class="pill">${papers.length} papers</span></div>
     <p><strong>Session handlers</strong> · ${handlers.map(u => htmlText(u.name)).join(", ") || "None assigned"}</p>
@@ -303,7 +307,7 @@ function items(kind) {
       }[kind] ?? streamLabels[kind],
       kind === "paper" ? "Add papers and schedule them into sessions. Judges are assigned on the Sessions page." : "Create submissions, assign staff and track evaluation progress.",
     ) +
-    `<section class="panel"><h2>Add a ${kind}</h2><form data-action="save_item" data-kind="${kind}"><div class="form-grid">${input("code", "Submission code", "text", submissionAttributes(kind))}${input("title", "Submission title", "text", 'maxlength="500"')}</div>${kind === "paper" ? paperDetailsFields() + '<p class="help">Include the presenter’s contact details for assigned session handlers. Missing details can be added later.</p>' + sessionSelect() : staffChecks(kind)}<button>Add ${kind}</button><p class="form-error" role="alert"></p></form></section><section class="panel"><div class="section-head"><h2>Assignments & progress <span class="pill">${filtered.length}</span></h2><button class="secondary small" data-act="export" data-kind="${kind}">Export Excel</button></div><form data-action="search"><label>${kind === "paper" ? "Find by code, title, author or affiliation" : "Find by code or title"}<input type="search" name="term" value="${htmlText(query)}"></label><div class="actions"><button>Search</button><button type="button" class="secondary" data-act="clear">Clear</button><button type="button" class="secondary" data-act="prev" ${offset ? "" : "disabled"}>Previous</button><span>Page ${offset / 20 + 1} of ${Math.ceil(filtered.length / 20) || 1}</span><button type="button" class="secondary" data-act="next" ${offset + 20 >= filtered.length ? "disabled" : ""}>Next</button></div></form>${rows.length ? assignmentTable(rows, kind) : empty(noMatches(kind))}</section>`
+    `<section class="panel"><h2>Add a ${kind}</h2><form data-action="save_item" data-kind="${kind}"><div class="form-grid">${input("code", "Submission code", "text", submissionAttributes(kind))}${input("title", "Submission title", "text", 'maxlength="500"')}</div>${teamFields(kind) + (kind === "paper" ? '<p class="help">Include the presenter’s contact details for assigned session handlers. Missing details can be added later.</p>' + sessionSelect() : staffChecks(kind))}<button>Add ${kind}</button><p class="form-error" role="alert"></p></form></section><section class="panel"><div class="section-head"><h2>Assignments & progress <span class="pill">${filtered.length}</span></h2><button class="secondary small" data-act="export" data-kind="${kind}">Export Excel</button></div><form data-action="search"><label>${kind === "paper" ? "Find by code, title, author or affiliation" : "Find by code or title"}<input type="search" name="term" value="${htmlText(query)}"></label><div class="actions"><button>Search</button><button type="button" class="secondary" data-act="clear">Clear</button><button type="button" class="secondary" data-act="prev" ${offset ? "" : "disabled"}>Previous</button><span>Page ${offset / 20 + 1} of ${Math.ceil(filtered.length / 20) || 1}</span><button type="button" class="secondary" data-act="next" ${offset + 20 >= filtered.length ? "disabled" : ""}>Next</button></div></form>${rows.length ? assignmentTable(rows, kind) : empty(noMatches(kind))}</section>`
   );
 }
 function maximum(kind) {
@@ -388,8 +392,8 @@ function bulk() {
 }
 function resultRows(kind) {
   return state.results[kind].map(r => [
-    r.rank ?? "—", `<span class="code">${htmlText(r.code)}</span>`, htmlText(r.title),
-    ...(kind === "paper" ? [paperPeople(r), paperContact(r), htmlText(r.session?.code ?? "Unscheduled")] : []),
+    r.rank ?? "—", `<span class="code">${htmlText(r.code)}</span>`, htmlText(r.title)+(kind==="poster"?paperPeople(r.extra||{})+teamInfo(r)+paperContact(r.extra||{}):""),
+    ...(kind === "paper" ? [paperPeople(r)+teamInfo(r), paperContact(r), htmlText(r.session?.code ?? "Unscheduled")] : []),
     `${r.count} / ${r.assigned}`, r.complete ? r.average.toFixed(2) : '<span class="status pending">Pending</span>',
   ]);
 }
@@ -414,7 +418,7 @@ function handlerPaperRow(paper, view, chosen, readOnly) {
   const total = score?.marks.reduce((sum, mark) => sum + mark, 0);
   const status = score ? `Submitted · ${Number(total.toFixed(2))} marks` : "Pending";
   const action = score ? "Complete" : `<button type="button" class="secondary small" data-act="mark-paper" data-id="${htmlText(paper.id)}" ${chosen?.id === paper.id ? 'aria-current="true"' : ""}>Enter marks</button>`;
-  return [`<span class="code">${htmlText(paper.code)}</span>`, htmlText(paper.title), paperPeople(paper), paperContact(paper),
+  return [`<span class="code">${htmlText(paper.code)}</span>`, htmlText(paper.title), paperPeople(paper)+teamInfo(paper), paperContact(paper),
     `<span class="status ${score ? "complete" : "pending"}">${status}</span>`, ...(!readOnly ? [action] : [])];
 }
 function handlerSession(group, view, chosen, readOnly = false) {
@@ -424,22 +428,36 @@ function handlerSession(group, view, chosen, readOnly = false) {
   const rows = papers.map(p => handlerPaperRow(p, view, chosen, readOnly));
   return `<section class="panel"><div class="section-head"><div>${session ? `<span class="code">${htmlText(session.code)}</span><h2>${htmlText(session.title)}</h2>${sessionSchedule(session)}` : '<h2>Unscheduled papers</h2><p>Ask the administrator to confirm the venue and time.</p>'}</div><span class="pill">${completed} / ${papers.length} marked</span></div>
     ${responsiveTable("Session papers", headings, rows, "No papers assigned to this session yet.", "handler-table")}
-    ${!readOnly && papers.some(p => p.id === chosen?.id) ? paperScorePanel(chosen) : ""}</section>`;
+    </section>`;
 }
 function scoreSummary(kind) {
   return `<div class="rubric-total" role="status"><span>Current score <strong id="matrixTotal">0</strong> / ${maximum(kind)}</span><span id="criteriaProgress">0 / ${state.rubrics[kind].length} criteria</span></div>`;
 }
+function teamFields(kind,item={}) {
+ const x=item.extra||{}, names=x.members||[];
+ const field=(key,label,type="text",value=x[key])=>`<label>${label}<input type="${type}" name="${key}" value="${htmlText(value)}" maxlength="${type==="url"?1500:150}"></label>`;
+ return paperDetailsFields({...item,...x},kind)+`<div class="form-grid">${field("team","Team name")}${field("cnic","Presenter CNIC (optional)")}</div>
+ <div class="form-grid">${Array.from({length:Math.max(4,names.length)},(_,i)=>field("member","Member "+(i+1),"text",names[i]||"")).join("")}</div>
+ <div class="form-grid"><label>Participation<select name="mode"><option>In person</option><option ${x.mode==="Online"?"selected":""}>Online</option></select></label><div class="meeting" ${x.mode==="Online"?"":"hidden"}>${field("zoom","Zoom meeting URL","url")}</div>
+ ${field("presentation","Presentation download URL","url")}${field("document",kind==="paper"?"Paper download URL":"Poster download URL","url")}</div><p class="help">Use HTTPS download links accessible to assigned staff. Keep identity details private.</p>`;
+}
+function teamInfo(item){
+ const x=item.extra||{};
+ const sample=x.demo===true ? `<button type="button" class="secondary small" data-act="demo-file" data-title="${htmlText(item.title)}">Download sample presentation</button><button type="button" class="secondary small" data-act="demo-file" data-doc="true" data-title="${htmlText(item.title)}">Download sample document</button>`:"";
+ const link=(href,label)=>href&&href.startsWith("https://")?`<a target="_blank" rel="noopener noreferrer" href="${htmlText(href)}">${label}</a>`:"";
+ return `<div class="team-info"><strong>${htmlText(x.team)}</strong>${x.members?.length?htmlText(x.members.join(" · ")):""}
+ ${x.cnic?`<details><summary>Show presenter CNIC</summary>${htmlText(x.cnic)}</details>`:""}
+ <span>${htmlText(x.mode||"In person")}</span>${x.mode==="Online"?link(x.zoom,x.zoom==="https://zoom.us/test"?"Open Zoom test":"Join Zoom"):""}${link(x.presentation,"Download presentation")}${link(x.document,"Download document")}${sample}</div>`;
+}
 function paperScorePanel(paper) {
-  return `<div class="paper-score" id="paperScore"><h3 tabindex="-1" id="paperScoreHeading">Enter marks · ${htmlText(paper.code)}</h3><p>${htmlText(paper.title)}</p><form data-action="score" data-kind="paper" data-id="${htmlText(paper.id)}" data-confirm="Submit these final marks? You cannot change them afterwards.">
-  <div class="form-grid">${state.rubrics.paper.map((criterion,i) => `<label>${htmlText(criterion.name)} (max ${criterion.max})<input type="number" name="mark-${i}" min="0" max="${criterion.max}" step="0.01" required inputmode="decimal" data-paper-mark></label>`).join("")}</div>
-  ${scoreSummary("paper")}
-  <details><summary>Rubric guidance</summary>${state.rubrics.paper.map(c => `<h4>${htmlText(c.name)}</h4><ul>${levels.map((level,i) => `<li>${level}: ${htmlText(c.descriptions?.[i] || defaults[i])}</li>`).join("")}</ul>`).join("")}</details>
-  <label>Remarks (optional)<textarea name="remarks" maxlength="1500" rows="3"></textarea></label><button>Submit evaluation</button><p class="form-error" role="alert"></p></form></div>`;
+ const max=Number(maximum("paper").toFixed(2)),session=state.paperSessions.find(s=>s.id===paper.sessionId);
+ return `<button class="secondary small" data-act="close">Close</button><h2 id="scoreTitle">${htmlText(paper.code)} · ${htmlText(paper.title)}</h2>${session?sessionSchedule(session):""}${paperPeople(paper)}${paperContact(paper)}${teamInfo(paper)}
+ <form data-action="score" data-kind="paper" data-id="${htmlText(paper.id)}" data-confirm="Submit these final marks? This cannot be undone."><label>Total marks out of ${max}<input name="total" type="number" required min="0" max="${max}" step="0.01" inputmode="decimal"></label><label>Remarks (optional)<textarea name="remarks" maxlength="1500"></textarea></label><button>Submit evaluation</button><p class="form-error" role="alert"></p></form>`;
 }
 function handlerEvaluation() {
   const groups = handlerGroups(state);
   const pending = groups.flatMap(g => g.papers).filter(p => !state.scores.some(s => s.kind === "paper" && s.item_id === p.id));
-  const chosen = pending.find(p => p.id === new URL(location.href).searchParams.get("item")) || pending[0];
+  const chosen = null;
   return heading("My paper sessions", "Pakistan Standard Time (PKT). Select a paper in your assigned session to enter its marks.") +
     `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${(state.papers ?? []).length - pending.length}</strong><span>Completed</span></div></div>` +
     (groups.map(g => handlerSession(g, state, chosen)).join("") || empty("No paper sessions are assigned to you yet."));
@@ -451,7 +469,7 @@ function evaluation() {
   const pending = items.filter(i => !scored.has(i.id));
   const chosen = pending.find(i => i.id === new URL(location.href).searchParams.get("item")) || pending[0];
   return heading("Poster evaluation", "Choose an assigned submission and rate each criterion. Each evaluation is submitted once.") +
-    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${items.length - pending.length}</strong><span>Completed</span></div></div>${!chosen ? emptyQueue(kind) : scorePanel(pending, chosen, kind, kind)}`;
+    `<div class="stats two"><div><strong>${pending.length}</strong><span>Remaining</span></div><div><strong>${items.length - pending.length}</strong><span>Completed</span></div></div>${!chosen ? emptyQueue(kind) : scorePanel(pending, chosen, kind, kind)}${items.filter(i=>scored.has(i.id)).map(i=>`<section class="panel"><details><summary>Completed · ${htmlText(i.code)} · ${htmlText(i.title)}</summary>${teamInfo(i)}${paperPeople(i.extra||{})}${paperContact(i.extra||{})}</details></section>`).join("")}`;
 }
 function readCriteria(form) {
   return [...form.querySelectorAll(".rubric-edit-row")].map((_, i) => ({
@@ -500,10 +518,9 @@ function download(name, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function previewAssignments(button) {
-  const { view } = await api({
-    action: "preview_staff",
-    id: button.dataset.id,
-  });
+  const id=button.dataset.id;
+  const view={user:state.users.find(u=>u.id===id),paperSessions:state.paperSessions.filter(s=>s.handlers.includes(id)),
+    papers:state.papers.filter(p=>p.chairs.includes(id)),posters:state.posters.filter(p=>p.evaluators.includes(id)),scores:state.scores.filter(s=>s.user_id===id)};
   const dialog = document.createElement("dialog");
   dialog.setAttribute("aria-labelledby", "previewTitle");
   dialog.innerHTML = `<button autofocus data-act="close">Back to admin</button><h2 id="previewTitle">Read-only preview · ${htmlText(view.user.name)}</h2>${
@@ -521,11 +538,12 @@ async function signOut() {
   page = "home";
   query = "";
   offset = 0;
-  await api({
-    action: "logout",
-  });
+  const btn=account.querySelector("button");
+  btn.disabled=true;btn.textContent="Signing out…";
+  try { await api({action:"logout"}); } catch(e){btn.disabled=false;btn.textContent="Sign out";throw e}
+  state={user:null};editor={};
   history.replaceState({}, "", "/");
-  return load();
+  render();
 }
 async function downloadTemplate() {
   const type = document.querySelector("#importType");
@@ -574,17 +592,25 @@ function updateScore(form) {
   document.querySelector("#criteriaProgress").textContent = `${selected.length} / ${state.rubrics[form.dataset.kind].length} criteria`;
 }
 async function navigation(button, act) {
-  if (act === "close") return button.closest("dialog").close();
+  if(act==="demo-file"){
+    const doc=button.dataset.doc, title=button.dataset.title;
+    const body=doc?title+"\nIMEC rehearsal document. Fictional example for download testing.":`<!doctype html><meta charset="utf-8"><title>IMEC rehearsal</title><style>body{background:#073138;color:white;padding:8vw;font:3vw system-ui}h1{max-width:22ch}</style>IMEC · Demo presentation<h1>${htmlText(title)}</h1>Sample slide for download testing`;
+    const a=document.createElement("a");
+    a.download=doc?"sample-document.txt":"sample-slide.html";
+    a.href=URL.createObjectURL(new Blob([body],{type:doc?"text/plain":"text/html"}));
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);return;
+  }
+  if (act === "close" && !button.closest("dialog").querySelector("form[data-saving]")) return button.closest("dialog").close();
   if (act === "mark-paper") {
-    const current = document.querySelector('form[data-action="score"]');
-    if (current?.dataset.id === button.dataset.id) {
-      document.querySelector("#paperScoreHeading")?.focus();
-      return;
-    }
-    if (!canSwitchScore()) return;
-    history.replaceState({}, "", `?item=${encodeURIComponent(button.dataset.id)}`);
-    render();
-    document.querySelector("#paperScoreHeading")?.focus();
+    const paper=state.papers.find(p=>p.id===button.dataset.id);
+    const dialog=document.createElement("dialog");
+    dialog.className="score-dialog";
+    dialog.setAttribute("aria-labelledby","scoreTitle");
+    dialog.innerHTML=paperScorePanel(paper);
+    dialog.onclose=()=>dialog.remove();
+    dialog.oncancel=e=>{if(dialog.querySelector("form").dataset.saving)e.preventDefault()};
+    document.body.append(dialog);
+    dialog.showModal();
     return;
   }
   if (act === "generate-password") {
@@ -594,6 +620,7 @@ async function navigation(button, act) {
     field.value = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
     field.type = "text";
     field.select();
+    notify("Copy this password privately. Save the form to apply it.");
     return;
   }
   if (act === "csv") return download(bulkType + ".csv", [templates[bulkType]]);
@@ -648,6 +675,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if(e.target.name==="mode") e.target.form.querySelector(".meeting").hidden=e.target.value!=="Online";
   if (e.target.matches('form[data-action="import"] input[type="file"]'))
     document.querySelector("#importReport").textContent = "";
   if (e.target.id === "importType") {
@@ -743,6 +771,7 @@ function formPayload(form) {
       action,
       ...Object.fromEntries(fd),
     };
+  if(fd.has("member")) p.members=fd.getAll("member").map(x=>x.trim()).filter(Boolean);
   if (form.dataset.kind) p.kind = form.dataset.kind;
   if (form.dataset.id) p.id = form.dataset.id;
   if (["save_item", "assign", "save_session"].includes(action))
@@ -750,10 +779,7 @@ function formPayload(form) {
   if (action === "rubric") p.criteria = readCriteria(form);
   if (action === "score") {
     p.rubric = state.rubrics[p.kind];
-    if (p.kind === "paper") p.marks = p.rubric.map((_,i) => {
-      const value = fd.get(`mark-${i}`);
-      return typeof value === "string" && value.trim() ? Number(value) : null;
-    });
+    if (p.kind === "paper") p.total=fd.get("total").trim()?Number(fd.get("total")):null;
     else p.levels = p.rubric.map((_, i) => {
       const value = fd.get(`level-${i}`);
       return value === null ? null : Number(value);
@@ -788,7 +814,9 @@ document.addEventListener("submit", async (e) => {
       return;
     }
     const result = await api(p);
-    await load();
+    form.closest("dialog")?.close();
+    if(result.workspace){state=result.workspace;editor={};render()}
+    else await load();
     if (result.message) notify(result.message);
   } catch (err) {
     error.textContent = err.message;
@@ -805,7 +833,9 @@ window.addEventListener("popstate", () => {
   page = new URL(location.href).searchParams.get("page") || "home";
   if (state) render();
 });
-window.addEventListener("DOMContentLoaded", load, { once: true });
+window.addEventListener("DOMContentLoaded", ()=>{
+  state={user:null};render();load();
+}, { once: true });
 function staffAccessPanel() {
   const active = state.staffAccountsActive;
   const action = active
@@ -860,7 +890,8 @@ function submissionAttributes(kind) {
 function assignmentRow(r, kind, item) {
   const fields = kind === "paper" ? sessionSelect(item.sessionId) + (!item.sessionId && item.chairs.length ? `<p class="help">Legacy judges: ${state.users.filter(u => item.chairs.includes(u.id)).map(u => htmlText(u.name)).join(", ")}. Schedule this paper to assign session handlers.</p>` : "") : staffChecks(kind, item[target(kind)]);
   const form = `<form data-action="assign" data-kind="${kind}" data-id="${htmlText(r.id)}">${fields}<button class="secondary small">${kind === "paper" ? "Save session" : "Save assignment"}</button><p class="form-error" role="alert"></p></form>`;
-  const details = kind === "paper" ? `<div class="paper-admin-details">${paperPeople(item)}${paperContact(item)}<details><summary>Edit paper details</summary><form data-action="edit_paper_details" data-id="${htmlText(item.id)}">${paperDetailsFields(item)}<button class="secondary small">Save details</button><p class="form-error" role="alert"></p></form></details></div>` : "";
+  const person=kind==="paper"?item:item.extra||{};
+  const details = `<div class="paper-admin-details">${paperPeople(person)}${teamInfo(item)}${paperContact(person)}<details><summary>Edit ${kind} details</summary><form data-kind="${kind}" data-action="edit_paper_details" data-id="${htmlText(item.id)}">${teamFields(kind,item)}<button class="secondary small">Save details</button><p class="form-error" role="alert"></p></form></details></div>`;
   return [`<span class="code">${htmlText(r.code)}</span><b>${htmlText(r.title)}</b>${details}`, form,
     `${r.count} / ${item[target(kind)].length}`, `${r.average ?? "—"}${r.average === null ? "" : " / " + maximum(kind)}`];
 }
@@ -898,10 +929,10 @@ function criterionRow(c, i) {
   return `<fieldset class="score-criterion"><legend>${htmlText(c.name)}</legend><p class="criterion-max">Maximum ${c.max} marks</p><div class="rating-grid">${levels.map((_, j) => performanceChoice(i, j, c)).join("")}</div></fieldset>`;
 }
 function scorePanel(pending, chosen, kind, rubric) {
-  return `<section class="panel"><label for="itemSelect">Submission to evaluate</label><select id="itemSelect" data-selected="${htmlText(chosen.id)}">${pending.map(i => submissionOption(i, chosen, kind)).join("")}</select></section><section class="panel"><span class="code">${htmlText(chosen.code)}</span><h2>${htmlText(chosen.title)}</h2><p>Choose one rating for every criterion.</p><form data-action="score" data-confirm="Submit this final evaluation? You cannot change it afterwards." data-kind="${kind}" data-id="${htmlText(chosen.id)}"><div class="rating-form">${state.rubrics[rubric].map((c, i) => criterionRow(c, i)).join("")}</div>${scoreSummary(rubric)}<label>Remarks (optional)<textarea name="remarks" maxlength="1500" rows="3"></textarea></label><p class="help">Review your selections before submitting. Submitted evaluations cannot be changed.</p><button>Submit evaluation</button><p class="form-error" role="alert"></p></form></section>`;
+  return `<section class="panel"><label for="itemSelect">Submission to evaluate</label><select id="itemSelect" data-selected="${htmlText(chosen.id)}">${pending.map(i => submissionOption(i, chosen, kind)).join("")}</select></section><section class="panel"><span class="code">${htmlText(chosen.code)}</span><h2>${htmlText(chosen.title)}</h2>${paperPeople(chosen.extra||{})}${teamInfo(chosen)}${paperContact(chosen.extra||{})}<p>Choose one rating for every criterion.</p><form data-action="score" data-confirm="Submit this final evaluation? You cannot change it afterwards." data-kind="${kind}" data-id="${htmlText(chosen.id)}"><div class="rating-form"><div class="matrix-head"><b>Criterion</b>${levels.map(l=>`<b>${l}</b>`).join("")}</div>${state.rubrics[rubric].map((c, i) => criterionRow(c, i)).join("")}</div>${scoreSummary(rubric)}<label>Remarks (optional)<textarea name="remarks" maxlength="1500" rows="3"></textarea></label><p class="help">Review your selections before submitting. Submitted evaluations cannot be changed.</p><button>Submit evaluation</button><p class="form-error" role="alert"></p></form></section>`;
 }
 function previewAssignment(item, view) {
-  return `<p><strong>${htmlText(item.code)}</strong> · ${htmlText(item.title)} · ${view.scores.some((s) => s.item_id === item.id) ? "Complete" : "Pending"}</p>`;
+  return `<div>${teamInfo(item)}${paperPeople(item.extra||{})}${paperContact(item.extra||{})}</div><p><strong>${htmlText(item.code)}</strong> · ${htmlText(item.title)} · ${view.scores.some((s) => s.item_id === item.id) ? "Complete" : "Pending"}</p>`;
 }
 function previewGroup(k, view) {
   return `<h3>${streamLabels[k]}</h3>${view[plural(k)].map((item) => previewAssignment(item, view)).join("")}`;

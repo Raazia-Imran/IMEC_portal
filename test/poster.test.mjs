@@ -15,7 +15,7 @@ test("render all admin pages and both judging queues with live-shaped data",()=>
     addItem(d,{kind,code:kind,title:"Test",assigned:[kind]});
     ctx.view=publicState(d,user);
     vm.runInContext("state=view;render()",ctx);
-    assert.match(app.innerHTML,/Submit evaluation/);
+    assert.match(app.innerHTML,kind==="paper"?/Enter marks/:/Submit evaluation/);
     submitScore(d,{kind,id:d[kind+"s"][0].id,levels:[4,4,4,4]},user);
     assert.equal(publicState(d,admin).results[kind][0].average,100);
   }

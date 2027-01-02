@@ -19,6 +19,8 @@ try {
   }
   const {rows:[{detailsApplied}]}=await client.query('SELECT EXISTS(SELECT 1 FROM public.imec_schema_migrations WHERE version=2) AS "detailsApplied"');
   if (!detailsApplied) for (const step of detailsSteps) await client.query(step);
+  if (!(await client.query("SELECT 1 FROM public.imec_schema_migrations WHERE version=3")).rowCount)
+    for(const step of (await readFile(new URL("../migrations/003-teams.sql",import.meta.url),"utf8")).split("-- migration-step")) await client.query(step);
   await client.query("COMMIT");
   console.log(applied && detailsApplied?"All migrations already applied.":"Relational migrations applied.");
 } catch (error) {

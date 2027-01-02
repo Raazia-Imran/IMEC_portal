@@ -175,7 +175,7 @@ test("session UI renders schedules with all papers, keeps finished papers visibl
   assert.match(app.innerHTML,/First paper/);
   assert.match(app.innerHTML,/Second paper/);
   assert.match(app.innerHTML,/Submitted · 80 marks/);
-  assert.match(app.innerHTML,/name="mark-0"/);
+  assert.match(app.innerHTML,/data-act="mark-paper"/);
   assert.doesNotMatch(app.innerHTML,/<script>/);
   ctx.view=publicState(d,admin);
   for (const page of ["sessions","papers","bulk","results"]) {

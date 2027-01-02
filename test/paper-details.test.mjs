@@ -82,3 +82,15 @@ test("relational paper upserts include metadata and remain parameterized",async(
   assert.equal(JSON.parse(query.args[0])[0].contact_phone,"+923001234567");
   assert.ok(!query.sql.includes(details.affiliation));
 });
+test("total-only scoring, team limits and meeting validation",()=>{
+ const d=fixture(), id=d.papers[0].id;
+ assert.throws(()=>submitScore(d,{kind:"paper",id,total:100.01},handler));
+ submitScore(d,{kind:"paper",id,total:89.75},handler);
+ assert.equal(publicState(d,admin).results.paper[0].average,89.75);
+ const p={kind:"poster",code:"Y",title:"Test",members:["A","B","C","D"],mode:"Online"};
+ assert.throws(()=>addItem(d,p));
+ assert.throws(()=>addItem(d,{...p,zoom:"https://zoom.us.evil.test"}));
+ assert.throws(()=>addItem(d,{...p,mode:"In person",members:[...p.members,"E"]}));
+ addItem(d,{...p,zoom:"https://zoom.us/j/123",assigned:[poster.id]});
+ assert.equal(publicState(d,poster).posters[0].extra.members.length,4);
+});

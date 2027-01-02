@@ -287,3 +287,21 @@ dialog > button { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.team-info{display:grid;gap:6px;margin:8px 0;overflow-wrap:anywhere}
+.team-info details{margin:0;border:0}
+.team-info a{padding:8px 0;font-weight:650}
+.meeting[hidden],.matrix-head{display:none}
+.score-dialog{width:min(560px,96vw);max-height:90dvh;overflow:auto;padding:22px;overflow-wrap:anywhere}
+.score-dialog h2{margin:14px 0}
+.score-dialog::backdrop{background:#09282ccc}
+@media(min-width:950px){
+.matrix-head{display:grid;grid-template-columns:1.35fr repeat(5,1fr);background:#e9f3ef;padding:15px 0;border-radius:10px 10px 0 0}
+.matrix-head b{padding:0 10px;font-size:.86rem}
+.rating-form .score-criterion{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,5fr);margin:0;padding:0;border-radius:0;background:white;min-width:0}
+.rating-form legend{float:left;grid-column:1;grid-row:1;padding:14px 10px 4px;background:#eef6f3;width:100%;overflow-wrap:anywhere}
+.rating-form .criterion-max{grid-column:1;grid-row:2;padding:8px 10px;background:#eef6f3;margin:0}
+.rating-form .rating-grid{grid-column:2;grid-row:1/3;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+.rating-form .matrix-choice{border-color:transparent;border-radius:5px;margin:4px;padding:10px}
+.rating-form .matrix-choice:has(input:checked){border-color:var(--accent)}
+.rating-form .choice-text>b{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
