@@ -181,7 +181,10 @@ test("session UI renders schedules with all papers, keeps finished papers visibl
   for (const page of ["sessions","papers","bulk","results"]) {
     ctx.pageName=page;
     vm.runInContext("state=view;page=pageName;render()",ctx);
-    assert.match(app.innerHTML,/S-01|Paper sessions/);
+    if(page==="results"){
+      assert.match(app.innerHTML,/First paper/);
+      assert.doesNotMatch(app.innerHTML,/S-01|Main Hall/);
+    }else assert.match(app.innerHTML,/S-01|Paper sessions/);
     assert.doesNotMatch(app.innerHTML,/<script>/);
   }
 });
