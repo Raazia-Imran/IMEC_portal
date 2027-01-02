@@ -332,13 +332,14 @@ dialog > button { margin: 0; }
 .record-editor .section-head{position:sticky;top:-28px;background:white;z-index:1;border-bottom:1px solid var(--line);margin-bottom:16px}
 .record-editor .checks{max-height:210px;overflow:auto}
 .rankings th:first-child{width:8%}
-.rankings th:nth-child(2){width:45%}
+.rankings th:nth-child(2){width:34%}
 .staff-list th:nth-child(2){width:22%}
 .staff-list th:nth-child(3){width:42%}
-.rankings th:nth-child(3),.rankings th:nth-child(4){width:14%}
+.rankings th:nth-child(3){width:26%}
+.rankings th:nth-child(4){width:18%}
 .rankings td{font-variant-numeric:tabular-nums}
 .rankings td:nth-child(2){font-variant-numeric:normal}
-.result-session{display:block;color:var(--muted);margin-top:4px}
+.record > .paper-people{margin:10px 0 14px}
 .result-panel{margin-block:12px;padding:clamp(12px,1.7vw,20px)}
 .result-panel .table-scroll{margin-top:10px}
 td .roster{padding:0;display:grid;grid-template-columns:1fr;gap:5px}
