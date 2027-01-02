@@ -332,8 +332,15 @@ dialog > button { margin: 0; }
 .record-editor .section-head{position:sticky;top:-28px;background:white;z-index:1;border-bottom:1px solid var(--line);margin-bottom:16px}
 .record-editor .checks{max-height:210px;overflow:auto}
 .rankings th:first-child{width:8%}
-.rankings th:nth-child(2),.staff-list th:nth-child(2){width:22%}
-.rankings th:nth-child(3),.staff-list th:nth-child(3){width:42%}
+.rankings th:nth-child(2){width:45%}
+.staff-list th:nth-child(2){width:22%}
+.staff-list th:nth-child(3){width:42%}
+.rankings th:nth-child(3),.rankings th:nth-child(4){width:14%}
+.rankings td{font-variant-numeric:tabular-nums}
+.rankings td:nth-child(2){font-variant-numeric:normal}
+.result-session{display:block;color:var(--muted);margin-top:4px}
+.result-panel{margin-block:12px;padding:clamp(12px,1.7vw,20px)}
+.result-panel .table-scroll{margin-top:10px}
 td .roster{padding:0;display:grid;grid-template-columns:1fr;gap:5px}
 td .roster .team-info{border:none;padding:0}
 @media(max-width:900px){
@@ -353,13 +360,11 @@ td .roster .team-info{border:none;padding:0}
 .record-title h3{font-size:1rem}
 }
 
-/* Conference report downloads keep the primary export and focused reports distinct. */
-.report-export{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;margin:14px 0}
-.report-export h2{margin:0 0 6px}
-.report-export p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.5}
-.report-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;min-width:0}
-.report-controls label{flex:1 1 200px;min-width:0;margin:0}
+/* Additional scoped reports stay collapsed until requested. */
+.extra-reports{margin:0 0 14px;border:0}
+.extra-reports summary{width:fit-content}
+.report-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;min-width:0;padding:0 0 10px}
+.report-controls label{flex:0 1 360px;min-width:0;margin:0}
 .report-controls select{width:100%;max-width:100%}
 .report-controls button{margin:0}
-@media(max-width:800px){.report-export{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:450px){.report-controls button{width:100%}}
+@media(max-width:450px){.report-controls label,.report-controls button{flex:1 1 100%;width:100%}}
