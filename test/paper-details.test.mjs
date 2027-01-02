@@ -53,8 +53,10 @@ test("new and legacy bulk imports, Excel plain-text phone and result export",asy
   assert.equal(result.getRow(1).getCell(17).value,"Contact phone");
   assert.ok(result.getColumn(17).values.includes("+923001234567"));
 });
-test("contact links are safe, accessible and present in handler and result pages",()=>{
+test("contact and file links stay in management and assigned staff views, not Results",()=>{
   const d=fixture(),app={},noop=()=>{};
+  d.papers[0].extra={presentation:"https://example.test/slides",document:"https://example.test/paper",cnic:"1234567890123"};
+  addItem(d,{kind:"poster",code:"POST-01",title:"Test poster",assigned:[poster.id],presentation:"https://example.test/poster-slides",document:"https://example.test/poster"});
   const ctx=vm.createContext({URL,location:{href:"https://example.test/"},window:{addEventListener:noop},document:{querySelector:()=>app,addEventListener:noop}});
   vm.runInContext(readFileSync("public/app.js","utf8"),ctx);
   ctx.view=publicState(d,handler);
@@ -66,10 +68,27 @@ test("contact links are safe, accessible and present in handler and result pages
   assert.match(app.innerHTML,/Example University &lt;test&gt;/);
   ctx.view=publicState(d,admin);
   vm.runInContext("state=view;page='results';render()",ctx);
-  assert.match(app.innerHTML,/Author A/);
-  assert.match(app.innerHTML,/WhatsApp/);
+  assert.match(app.innerHTML,/Test paper/);
+  assert.match(app.innerHTML,/Test poster/);
+  assert.match(app.innerHTML,/Score \/ 100/);
+  assert.match(app.innerHTML,/Pending/);
+  assert.match(app.innerHTML,/Download full Excel/);
+  assert.match(app.innerHTML,/<details class="extra-reports">/);
+  assert.doesNotMatch(app.innerHTML,/Author A|WhatsApp|Download presentation|Download document|1234567890123|example.test\/slides/);
   vm.runInContext("state=view;page='papers';render()",ctx);
   assert.match(app.innerHTML,/Edit paper details/);
+  assert.match(app.innerHTML,/Author A/);
+  assert.match(app.innerHTML,/WhatsApp/);
+  assert.match(app.innerHTML,/Download presentation/);
+  assert.match(app.innerHTML,/Download document/);
+  vm.runInContext("state=view;page='posters';render()",ctx);
+  assert.match(app.innerHTML,/Download presentation/);
+  assert.match(app.innerHTML,/Download document/);
+  submitScore(d,{kind:"paper",id:d.papers[0].id,total:89.75},handler);
+  ctx.view=publicState(d,admin);
+  vm.runInContext("state=view;page='results';render()",ctx);
+  assert.match(app.innerHTML,/89\.75/);
+  assert.match(app.innerHTML,/status complete">Completed/);
 });
 test("relational paper upserts include metadata and remain parameterized",async()=>{
   const before=freshState(),after=fixture();
