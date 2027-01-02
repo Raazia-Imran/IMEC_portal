@@ -346,8 +346,14 @@ function directory(){
  const controls=`<div class="record-foot"><span>Showing ${offset+1}–${offset+shown.length} of ${rows.length}</span><div class="actions">${offset?actionButton("back-list","Previous"):""}${offset+limit<rows.length?actionButton("more-list","Next"):""}</div></div>`;
  if(!result)return controls+shown.map(({kind,r})=>recordCard(state[plural(kind)].find(i=>i.id===r.id),kind,r)).join("");
  return controls+kinds.map(kind=>{
- const entries=shown.filter(e=>e.kind===kind).map(({r})=>[r.rank??"—",`<span class="code">${htmlText(r.code)}</span><b>${htmlText(r.title)}</b>${htmlText(r.session?.code)}`,roster(r,kind==="paper"?r:r.extra||{}),r.count+" / "+r.assigned,r.complete?r.average.toFixed(2):'<span class="status pending">Pending</span>']);
- return entries.length?`<section class="panel"><h2>${streamLabels[kind]}s</h2>${responsiveTable(kind+" results",["Rank","Submission","Team and contact","Submitted","Score / "+maximum(kind)],entries,"","rankings")}</section>`:"";
+ const entries=shown.filter(e=>e.kind===kind).map(({r})=>[
+   r.rank??"—",
+   `<span class="code">${htmlText(r.code)}</span><b>${htmlText(r.title)}</b>${kind==="paper"?`<small class="result-session">${htmlText(r.session?.code||"Unscheduled")}</small>`:""}`,
+   r.count+" / "+r.assigned,
+   r.complete?r.average.toFixed(2):"—",
+   `<span class="status ${r.complete?"complete":"pending"}">${r.complete?"Completed":r.assigned?"Pending":"Unassigned"}</span>`
+ ]);
+ return entries.length?`<section class="panel result-panel"><h2>${streamLabels[kind]}s</h2>${responsiveTable(kind+" results",["Rank","Submission","Evaluations","Score / "+maximum(kind),"Status"],entries,"","rankings")}</section>`:"";
  }).join("");
 }
 function listing(title,kind){return toolbar(title,kind)+`<div id="directory">${directory()}</div>`}
@@ -355,7 +361,7 @@ function sessionsPage(){return listing("Paper sessions","session")}
 function items(kind){return listing(streamLabels[kind]+"s",kind)}
 function results(){
  const options=[["paper","Paper results & handler evaluations"],["poster","Poster results & evaluator evaluations"],["sessions","Session-wise progress"],["staff","Staff workload & individual evaluations"],["pending","Pending evaluations & unassigned entries"]];
- return listing("Results","results").replace('<div id="directory">',`<section class="panel report-export"><div><h2>Excel reports</h2><p>Download the full conference workbook above, or choose a specific report. Exports include all matching records, not just this page.</p></div><div class="report-controls"><label>Report type<select id="report-scope">${options.map(([value,label])=>`<option value="${value}">${label}</option>`).join("")}</select></label><button type="button" class="secondary" data-act="export-selected">Download report</button></div></section><div id="directory">`);
+ return listing("Results","results").replace('<div id="directory">',`<details class="extra-reports"><summary>More Excel reports</summary><div class="report-controls"><label>Report type<select id="report-scope">${options.map(([value,label])=>`<option value="${value}">${label}</option>`).join("")}</select></label><button type="button" class="secondary" data-act="export-selected">Download report</button></div></details><div id="directory">`);
 }
 function refreshList(){document.querySelector("#directory").innerHTML=directory()}
 document.addEventListener("input",e=>{
