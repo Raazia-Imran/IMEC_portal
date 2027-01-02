@@ -66,7 +66,12 @@ test("role-specific contact, file access, compact admin results and poster rubri
   assert.match(app.innerHTML,/Join Zoom/);
   assert.match(app.innerHTML,/Download presentation/);
   assert.match(app.innerHTML,/Download document/);
-  assert.match(vm.runInContext("paperScorePanel(state.papers[0])",ctx),/name="total"/);
+  const popup=vm.runInContext("paperScorePanel(state.papers[0])",ctx);
+  assert.match(popup,/P-01/);
+  assert.match(popup,/name="total"/);
+  assert.match(popup,/name="remarks"/);
+  assert.match(popup,/Submit evaluation/);
+  assert.doesNotMatch(popup,/WhatsApp|Join Zoom|Download presentation|Download document|CNIC|Author A|paper-contact|team-info|session-schedule/);
   ctx.view=publicState(d,poster);
   assert.equal(ctx.view.posters[0].extra.contact_phone,undefined);
   assert.equal(ctx.view.posters[0].extra.presentation,undefined);
