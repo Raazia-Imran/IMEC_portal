@@ -68,6 +68,22 @@ test("role-specific contact, file access, compact admin results and poster rubri
   assert.match(app.innerHTML,/Join Zoom/);
   assert.match(app.innerHTML,/Download presentation/);
   assert.match(app.innerHTML,/Download document/);
+  const handlerHeadings=[...app.innerHTML.matchAll(/<th role="columnheader" scope="col">([^<]+)<\/th>/g)].map(m=>m[1]);
+  assert.deepEqual(handlerHeadings,["Paper code","Title","Presenter","Affiliation","Contact number","Participation","Online meeting","Files","Evaluation"]);
+  assert.match(app.innerHTML,/class="responsive-table landscape-table staff-list"/);
+  assert.doesNotMatch(app.innerHTML,/class="roster"|class="team-info"|mailto:/);
+  const handlerRow=vm.runInContext("handlerPaperRow(state.papers[0],state,null,false)",ctx);
+  assert.equal(handlerRow.length,9);
+  assert.match(handlerRow[4],/tel:/);
+  assert.equal(handlerRow[5],"Online");
+  assert.match(handlerRow[6],/Join Zoom/);
+  assert.match(handlerRow[7],/Download presentation/);
+  assert.match(handlerRow[8],/Enter marks/);
+  assert.equal(vm.runInContext("paperMeeting({extra:{mode:'In person',zoom:'https://zoom.us/j/123'}})",ctx),"—");
+  assert.match(vm.runInContext("paperFiles({title:'Sample',extra:{demo:true}})",ctx),/Download sample presentation/);
+  const readOnlyRow=vm.runInContext("handlerPaperRow(state.papers[0],state,null,true)",ctx);
+  assert.equal(readOnlyRow.length,6);
+  assert.doesNotMatch(readOnlyRow.join(""),/tel:|Join Zoom|Download|Enter marks/);
   const popup=vm.runInContext("paperScorePanel(state.papers[0])",ctx);
   assert.match(popup,/P-01/);
   assert.match(popup,/name="total"/);
@@ -92,10 +108,18 @@ test("role-specific contact, file access, compact admin results and poster rubri
   assert.match(app.innerHTML,/\+923009998888/);
   assert.match(app.innerHTML,/Marks \/ 100/);
   assert.match(app.innerHTML,/Download full Excel/);
+  assert.match(app.innerHTML,/class="responsive-table landscape-table rankings"/);
+  assert.match(app.innerHTML,/data-label="Presenter"/);
+  assert.match(app.innerHTML,/data-label="Affiliation"/);
   assert.doesNotMatch(app.innerHTML,/tel:|WhatsApp|Join Zoom|Download presentation|Download document|1234567890123|example.test\/slides/);
   for(const page of ["papers","posters","sessions"]){
     vm.runInContext("state=view;page='"+page+"';render()",ctx);
     assert.doesNotMatch(app.innerHTML,/WhatsApp|Join Zoom|Download presentation|Download document|CNIC ·|tel:/);
+    if(page!=="sessions"){
+      assert.match(app.innerHTML,/landscape-table (paper|poster)-management-list/);
+      assert.match(app.innerHTML,/data-label="Actions"/);
+      assert.doesNotMatch(app.innerHTML,/<article class="record"/);
+    }
   }
   assert.match(vm.runInContext("teamFields('paper',state.papers[0])",ctx),/Presentation download URL/);
   assert.doesNotMatch(vm.runInContext("teamFields('paper',state.papers[0])",ctx),/cnic/i);
