@@ -185,6 +185,13 @@ test("session UI renders schedules with all papers, keeps finished papers visibl
       assert.match(app.innerHTML,/First paper/);
       assert.doesNotMatch(app.innerHTML,/S-01|Main Hall/);
     }else assert.match(app.innerHTML,/S-01|Paper sessions/);
+    if(page==="sessions"){
+      assert.match(app.innerHTML,/landscape-table session-schedule-list/);
+      assert.match(app.innerHTML,/landscape-table session-paper-list/);
+      assert.match(app.innerHTML,/View papers/);
+      assert.match(app.innerHTML,/Edit session/);
+    }
+    if(page==="papers")assert.match(app.innerHTML,/landscape-table paper-management-list/);
     assert.doesNotMatch(app.innerHTML,/<script>/);
   }
 });
