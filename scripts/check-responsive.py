@@ -161,12 +161,13 @@ def main():
                         assert admin.locator("dialog").evaluate("(d)=>d.scrollWidth<=d.clientWidth+1"),action
                         admin.get_by_role("button",name="Cancel",exact=True).click()
                     print("PASS search and controls",name,flush=True)
-                    if name in ("papers","posters"):
-                        assert admin.get_by_role("link",name="Download presentation").first.is_visible()
-                        assert admin.get_by_role("link",name="Download document").first.is_visible()
+                    if name in ("papers","posters","sessions","results"):
+                        assert admin.locator('#directory a[href^="tel:"], #directory .team-info').count()==0
+                        assert admin.get_by_role("link",name="Download presentation").count()==0
+                        assert admin.get_by_role("link",name="Download document").count()==0
                     if name=="results":
                         assert admin.locator("#directory .roster, #directory .team-info, #directory a").count()==0
-                        assert admin.get_by_role("columnheader",name="Status").count()==2
+                        assert admin.get_by_role("columnheader",name="Contact number").count()==2
                         assert not admin.locator("#report-scope").is_visible()
                         for scope in ["all","paper","poster","sessions","staff","pending"]:
                             if scope!="all":
