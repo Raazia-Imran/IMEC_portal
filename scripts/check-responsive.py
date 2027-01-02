@@ -144,6 +144,19 @@ def main():
                 admin.goto(ORIGIN + "?page=" + name)
                 admin.locator(".page-heading h1").wait_for()
                 check_layout(admin,"admin-"+name,(390,1440) if name=="home" else (320,) if name=="users" else ())
+                if name in ("sessions","papers","posters","results"):
+                    admin.set_viewport_size({"width":390,"height":844})
+                    search=admin.locator("#records-search")
+                    search.fill("zz-no-match")
+                    admin.get_by_text("No matching",exact=False).first.wait_for()
+                    search.fill("")
+                    actions={"sessions":["Create session","Edit session"],"papers":["Add paper","Edit paper details","Change session"],"posters":["Add poster","Edit poster details","Assign evaluators"],"results":[]}
+                    for action in actions[name]:
+                        admin.get_by_role("button",name=action,exact=True).first.click()
+                        admin.locator("dialog[open] form").wait_for(timeout=2000)
+                        assert admin.locator("dialog").evaluate("(d)=>d.scrollWidth<=d.clientWidth+1"),action
+                        admin.get_by_role("button",name="Cancel",exact=True).click()
+                    print("PASS search and controls",name,flush=True)
             admin.goto(ORIGIN+"?page=users")
             admin.get_by_role("button",name="Preview assignments").first.click()
             admin.locator("dialog[open]").wait_for()
@@ -155,7 +168,6 @@ def main():
             paper.get_by_text("My paper sessions").wait_for()
             check_layout(paper,"paper-handler",(320,390,1440))
             paper.set_viewport_size({"width":390,"height":844})
-            paper.locator(".paper-contact summary").first.click()
             assert paper.locator('a[href="tel:+923001234567"]').first.is_visible()
             assert paper.locator('a[href="https://wa.me/923001234567"]').first.is_visible()
             check_layout(paper,"paper-contact-open",(390,1440))

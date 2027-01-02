@@ -59,7 +59,7 @@ test("contact links are safe, accessible and present in handler and result pages
   vm.runInContext(readFileSync("public/app.js","utf8"),ctx);
   ctx.view=publicState(d,handler);
   vm.runInContext("state=view;render()",ctx);
-  assert.match(app.innerHTML,/<summary>Contact<\/summary>/);
+  assert.match(app.innerHTML,/class="paper-contact"/);
   assert.match(app.innerHTML,/tel:\+923001234567/);
   assert.match(app.innerHTML,/https:\/\/wa.me\/923001234567/);
   assert.match(app.innerHTML,/mailto:author@example.test/);

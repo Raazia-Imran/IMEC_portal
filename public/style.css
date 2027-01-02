@@ -305,3 +305,50 @@ dialog > button { margin: 0; }
 .rating-form .matrix-choice:has(input:checked){border-color:var(--accent)}
 .rating-form .choice-text>b{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 }
+.tools,.record-title,.record-foot,.roster,.agenda{display:flex;gap:14px;align-items:center;justify-content:space-between;min-width:0}
+.tools{margin-bottom:16px;flex-wrap:wrap}
+.tools input,.tools select{margin:0;flex:1 1 140px;min-width:0}
+.tools input{flex:5 1 300px}
+.record,.agenda aside{background:white;border-radius:14px;border:1px solid var(--line);padding:18px;margin-bottom:14px;overflow-wrap:anywhere}
+.record-title,.roster,.agenda{align-items:flex-start}
+.record-title h3,.agenda h2{margin:4px 0}
+.record-foot{flex-wrap:wrap;color:var(--muted);font-size:.87rem;padding:10px 0}
+.record .record-foot{border-top:1px solid var(--line);padding-bottom:0}
+.roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:14px 0;font-size:.9rem;line-height:1.5;overflow-wrap:anywhere}
+.roster .team-info,.roster .paper-people{margin:0;gap:3px}
+.roster .team-info{border-left:1px solid var(--line);padding-left:16px}
+.paper-contact .contact-links{display:flex;flex-wrap:wrap;gap:0 12px}
+.paper-contact a,.team-info a{min-height:36px;display:flex;align-items:center;color:var(--accent-dark);font-weight:600;overflow-wrap:anywhere}
+.roster button{margin:3px 0;justify-self:start}
+.agenda{display:grid;grid-template-columns:minmax(200px,26%) minmax(0,1fr)}
+.agenda aside{padding:6px;max-height:70vh;overflow:auto}
+.agenda aside button{display:grid;justify-content:start;text-align:left;color:var(--ink);background:white;width:100%;margin:0;gap:6px;border-radius:9px}
+.agenda aside button small{color:var(--muted);font-weight:500}
+.agenda aside button[aria-pressed=true],.agenda aside button:hover:not(:disabled){background:var(--accent-soft);color:var(--accent-dark);border-color:#96c7b6}
+.agenda .panel{margin:0}
+.agenda .record{padding:14px}
+.agenda .section-head{margin:12px 0}
+.record-editor{width:min(740px,96vw)}
+.record-editor .section-head{position:sticky;top:-28px;background:white;z-index:1;border-bottom:1px solid var(--line);margin-bottom:16px}
+.record-editor .checks{max-height:210px;overflow:auto}
+.rankings th:first-child{width:8%}
+.rankings th:nth-child(2),.staff-list th:nth-child(2){width:22%}
+.rankings th:nth-child(3),.staff-list th:nth-child(3){width:42%}
+td .roster{padding:0;display:grid;grid-template-columns:1fr;gap:5px}
+td .roster .team-info{border:none;padding:0}
+@media(max-width:900px){
+.agenda{grid-template-columns:100%}
+.agenda aside{max-height:180px}
+.record-title,.record-foot,.page-heading{flex-wrap:wrap}
+.record-editor .section-head{top:-16px}
+}
+@media(max-width:650px){
+.roster{grid-template-columns:1fr;gap:8px}
+.roster .team-info{border:0;padding:0}
+.record,.agenda .record{padding:12px}
+.record-foot .actions{width:100%}
+.record-title{gap:4px}
+.record-editor .form-grid{grid-template-columns:100%}
+.page-heading .actions{width:100%}
+.record-title h3{font-size:1rem}
+}
