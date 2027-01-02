@@ -60,7 +60,9 @@ test("role-specific contact, file access, compact admin results and poster rubri
   const ctx=vm.createContext({URL,location:{href:"https://example.test/"},window:{addEventListener:noop},document:{querySelector:()=>app,addEventListener:noop}});
   vm.runInContext(readFileSync("public/app.js","utf8"),ctx);
   ctx.view=publicState(d,handler);
+  assert.equal(ctx.view.papers[0].extra.cnic,undefined);
   vm.runInContext("state=view;render()",ctx);
+  assert.doesNotMatch(app.innerHTML,/CNIC|1234567890123/);
   assert.match(app.innerHTML,/tel:\+923001234567/);
   assert.match(app.innerHTML,/WhatsApp/);
   assert.match(app.innerHTML,/Join Zoom/);
@@ -96,6 +98,10 @@ test("role-specific contact, file access, compact admin results and poster rubri
     assert.doesNotMatch(app.innerHTML,/WhatsApp|Join Zoom|Download presentation|Download document|CNIC ·|tel:/);
   }
   assert.match(vm.runInContext("teamFields('paper',state.papers[0])",ctx),/Presentation download URL/);
+  assert.doesNotMatch(vm.runInContext("teamFields('paper',state.papers[0])",ctx),/cnic/i);
+  assert.doesNotMatch(vm.runInContext("teamFields('poster',state.posters[0])",ctx),/cnic/i);
+  assert.equal(ctx.view.papers[0].extra.cnic,undefined);
+  assert.equal(ctx.view.results.paper[0].extra.cnic,undefined);
   assert.doesNotMatch(vm.runInContext("teamFields('poster',state.posters[0])",ctx),/Presentation download URL|Zoom meeting URL|Poster download URL/);
   vm.runInContext("page='rubrics';render()",ctx);
   assert.match(app.innerHTML,/data-kind="poster"/);
@@ -130,4 +136,16 @@ test("total-only scoring, team limits and meeting validation",()=>{
  assert.throws(()=>addItem(d,{...p,mode:"In person",members:[...p.members,"E"]}));
  addItem(d,{...p,zoom:"https://zoom.us/j/123",assigned:[poster.id]});
  assert.equal(publicState(d,poster).posters[0].extra.members.length,4);
+});
+
+test("CNIC is ignored on new submissions and removed on edit",()=>{
+  const d=freshState();
+  for(const kind of ["paper","poster"]){
+    addItem(d,{kind,code:kind,title:"No identity number needed",cnic:"invalid"});
+    const item=d[kind+"s"][0];
+    assert.equal(item.extra.cnic,undefined);
+    item.extra.cnic="1234567890123";
+    editPaperDetails(d,{kind,id:item.id,presenter_name:"Updated"});
+    assert.equal(item.extra.cnic,undefined);
+  }
 });
