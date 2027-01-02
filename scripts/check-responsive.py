@@ -62,7 +62,8 @@ def prepare():
              "sessionId": sid, "authors": "Author A; Author B", "presenter_name": "Author A",
              "affiliation": "University of Engineering and Technology, Department of Mechanical Engineering",
              "contact_phone": "03001234567", "contact_email": "presenter@example.test",
-             "presentation": "https://example.test/presentation", "document": "https://example.test/paper"})
+             "presentation": "https://example.test/presentation", "document": "https://example.test/paper",
+             "mode": "Online" if i == 0 else "In person", "zoom": "https://zoom.us/j/123456789" if i == 0 else ""})
         api({"action": "save_item", "kind": "poster", "code": f"POST-{i+1:03d}",
              "title": "Design and Experimental Evaluation of Recycled Composite Materials for Renewable Energy Applications",
              "assigned": [users["poster_evaluator"]], "presentation": "https://example.test/poster-presentation",
@@ -80,13 +81,17 @@ def check_layout(page, title, screenshot_widths=()):
           const selectors = ['.panel','.form-grid','.rating-grid','.module-nav','.person','.actions','.table-scroll','.login','.caption','.stats','.bar','.account','.score-criterion','.choice-text'];
           for (const el of document.querySelectorAll(selectors.join(','))) {
             if (!el.getClientRects().length) continue;
-            if (el.scrollWidth > el.clientWidth+2) problems.push(el.className+' overflows by '+(el.scrollWidth-el.clientWidth));
+            if (el.scrollWidth > el.clientWidth+2 && !(el.classList.contains('landscape-scroll') && getComputedStyle(el).overflowX==='auto')) problems.push(el.className+' overflows by '+(el.scrollWidth-el.clientWidth));
           }
           for (const el of document.querySelectorAll('button, .module-nav a, .matrix-choice, input:not([type=radio]):not([type=checkbox]), select, textarea')) {
             if (!el.getClientRects().length) continue;
             const r=el.getBoundingClientRect();
             if (r.height<43.5) problems.push('short tap target '+el.tagName+' '+el.textContent.slice(0,30)+' '+r.height);
-            if (r.left<-1 || r.right>innerWidth+1) problems.push('control outside viewport '+el.tagName);
+            if ((r.left<-1 || r.right>innerWidth+1) && !el.closest('.landscape-scroll')) problems.push('control outside viewport '+el.tagName);
+          }
+          for(const table of document.querySelectorAll('.landscape-table')) {
+            if(getComputedStyle(table).display!=='table' || getComputedStyle(table.tHead).display!=='table-header-group') problems.push('landscape table lost its header');
+            if(table.tBodies[0].rows[0] && getComputedStyle(table.tBodies[0].rows[0]).display!=='table-row') problems.push('landscape table changed to cards');
           }
           return problems;
         }""")
@@ -165,6 +170,7 @@ def main():
                         assert admin.locator('#directory a[href^="tel:"], #directory .team-info').count()==0
                         assert admin.get_by_role("link",name="Download presentation").count()==0
                         assert admin.get_by_role("link",name="Download document").count()==0
+                        assert admin.locator("#directory .landscape-table").count() >= 1
                     if name=="results":
                         assert admin.locator("#directory .roster, #directory .team-info, #directory a").count()==0
                         assert admin.get_by_role("columnheader",name="Contact number").count()==2
@@ -202,6 +208,11 @@ def main():
             paper.set_viewport_size({"width":390,"height":844})
             assert paper.locator('a[href="tel:+923001234567"]').first.is_visible()
             assert paper.locator('a[href="https://wa.me/923001234567"]').first.is_visible()
+            assert paper.locator(".staff-list thead th").all_inner_texts()==["Paper code","Title","Presenter","Affiliation","Contact number","Participation","Online meeting","Files","Evaluation"]
+            assert paper.get_by_role("link",name="Join Zoom",exact=True).count()==1
+            assert paper.get_by_role("link",name="Download presentation",exact=True).count()==2
+            assert paper.locator(".staff-list tbody tr").count()==2
+            assert paper.locator(".landscape-scroll").first.evaluate("(el)=>el.scrollWidth>el.clientWidth")
             check_layout(paper,"paper-contact-open",(390,1440))
             paper.set_viewport_size({"width":390,"height":844})
             paper.get_by_role("button",name="Enter marks").first.click()
