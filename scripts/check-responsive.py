@@ -12,6 +12,8 @@ import socket
 import subprocess
 import time
 import tempfile
+import zipfile
+from xml.etree import ElementTree
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPCookieProcessor
 from http.cookiejar import CookieJar
@@ -157,6 +159,21 @@ def main():
                         assert admin.locator("dialog").evaluate("(d)=>d.scrollWidth<=d.clientWidth+1"),action
                         admin.get_by_role("button",name="Cancel",exact=True).click()
                     print("PASS search and controls",name,flush=True)
+                    if name=="results":
+                        for scope in ["all","paper","poster","sessions","staff","pending"]:
+                            if scope!="all":
+                                admin.locator("#report-scope").select_option(scope)
+                            with admin.expect_download() as info:
+                                admin.get_by_role("button",name="Download full Excel" if scope=="all" else "Download report",exact=True).click()
+                            dl=info.value
+                            assert dl.suggested_filename==("IMEC-complete-report.xlsx" if scope=="all" else f"IMEC-{scope}-report.xlsx")
+                            with zipfile.ZipFile(dl.path()) as archive:
+                                workbook=ElementTree.fromstring(archive.read("xl/workbook.xml"))
+                                names=[sheet.attrib["name"] for sheet in workbook.findall(".//{*}sheet")]
+                                assert "Summary" in names and "Pending work" in names
+                                if scope=="all":
+                                    assert len(names)==10
+                            print("PASS Excel download",scope,flush=True)
             admin.goto(ORIGIN+"?page=users")
             admin.get_by_role("button",name="Preview assignments").first.click()
             admin.locator("dialog[open]").wait_for()

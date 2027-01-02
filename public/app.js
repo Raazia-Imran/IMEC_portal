@@ -304,7 +304,7 @@ function manageRecord(act,kind,id){
 function toolbar(title,kind){
  const results=kind==="results", sessions=kind==="session";
  const select=(key,values,current)=>`<select aria-label="${key}" data-filter="${key}">${values.map(([v,l])=>`<option value="${v}" ${current===v?"selected":""}>${l}</option>`).join("")}</select>`;
- return `<div class="page-heading"><h1>${title}</h1><div class="actions">${sessions?"":actionButton("export","Export Excel")}${results?"":actionButton(sessions?"session-form":"record-form",sessions?"Create session":"Add "+kind,"",kind,true)}</div></div>
+ return `<div class="page-heading"><h1>${title}</h1><div class="actions">${actionButton("export",results?"Download full Excel":sessions?"Export sessions": "Export "+kind+"s","",results?"all":sessions?"sessions":kind,results)}${results?"":actionButton(sessions?"session-form":"record-form",sessions?"Create session":"Add "+kind,"",kind,true)}</div></div>
  <div class="tools"><input type="search" aria-label="Search ${title}" placeholder="${sessions?"Search sessions, venues or papers":"Search by code, title, presenter or team"}" id="records-search" value="${htmlText(query)}">
  ${results?select("Stream",[["all","Both streams"],["paper","Papers"],["poster","Posters"]],resultsKind):""}
  ${sessions?"":select("Status",[["","All statuses"],["pending","Pending"],["complete","Completed"]],statusFilter)}</div>`;
@@ -353,7 +353,10 @@ function directory(){
 function listing(title,kind){return toolbar(title,kind)+`<div id="directory">${directory()}</div>`}
 function sessionsPage(){return listing("Paper sessions","session")}
 function items(kind){return listing(streamLabels[kind]+"s",kind)}
-function results(){return listing("Results","results")}
+function results(){
+ const options=[["paper","Paper results & handler evaluations"],["poster","Poster results & evaluator evaluations"],["sessions","Session-wise progress"],["staff","Staff workload & individual evaluations"],["pending","Pending evaluations & unassigned entries"]];
+ return listing("Results","results").replace('<div id="directory">',`<section class="panel report-export"><div><h2>Excel reports</h2><p>Download the full conference workbook above, or choose a specific report. Exports include all matching records, not just this page.</p></div><div class="report-controls"><label>Report type<select id="report-scope">${options.map(([value,label])=>`<option value="${value}">${label}</option>`).join("")}</select></label><button type="button" class="secondary" data-act="export-selected">Download report</button></div></section><div id="directory">`);
+}
 function refreshList(){document.querySelector("#directory").innerHTML=directory()}
 document.addEventListener("input",e=>{
  if(e.target.id==="records-search"){query=e.target.value;offset=0;refreshList()}
@@ -703,8 +706,22 @@ document.addEventListener("click", async (e) => {
         await downloadTemplate();
         break;
       case "export":
-        downloadWorkbook("IMEC-results.xlsx", (await api({action:"excel_results"})).workbook);
+      case "export-selected": {
+        const scope=act==="export-selected"?document.querySelector("#report-scope").value:button.dataset.kind||"all";
+        if(button.disabled)break;
+        const label=button.textContent;
+        button.disabled=true;
+        button.textContent="Preparing Excel…";
+        try {
+          const result=await api({action:"excel_results",scope});
+          downloadWorkbook(scope==="all"?"IMEC-complete-report.xlsx":`IMEC-${scope}-report.xlsx`,result.workbook);
+          notify("Excel report downloaded.");
+        } finally {
+          button.disabled=false;
+          button.textContent=label;
+        }
         break;
+      }
       case "add-criterion":
       case "remove-criterion":
         editCriteria(button, act);

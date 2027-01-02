@@ -39,6 +39,8 @@ test("admin reauthentication, password policy, session revocation and staff isol
   const change={action:"change_admin_password",password,newPassword:next,confirmPassword:next};
   await send(change,judge,403);
   await send({action:"excel_results"},judge,403);
+  await send({action:"excel_results",scope:"staff"},judge,403);
+  await send({action:"excel_results",scope:"invalid"},a,400);
   await send({action:"save_reviewer_score"},a,400);
   await send({action:"policy"},a,400);
   await send({...change,password:"wrong-password"},a,403);

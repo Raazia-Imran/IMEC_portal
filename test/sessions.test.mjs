@@ -128,10 +128,10 @@ test("live-shaped workflow: generate staff passwords, import sessions and assign
   const exportResponse = await send({action:"excel_results"},admin);
   const resultBook = new ExcelJS.Workbook();
   await resultBook.xlsx.load(Buffer.from(exportResponse.workbook,"base64"));
-  assert.deepEqual(resultBook.worksheets.map(s=>s.name),["Papers","Posters"]);
-  assert.equal(resultBook.worksheets[0].getCell("H2").value,"S-01");
-  assert.equal(resultBook.worksheets[0].getCell("J2").value,"Main Hall");
-  assert.equal(resultBook.worksheets[0].getCell("F2").value,92.5);
+  assert.deepEqual(resultBook.worksheets.map(s=>s.name),["Summary","Report guide","Papers","Posters","Sessions","Staff workload","Paper evaluations","Poster evaluations","Pending work","Rubrics"]);
+  assert.equal(resultBook.getWorksheet("Papers").getCell("H2").value,"S-01");
+  assert.equal(resultBook.getWorksheet("Papers").getCell("J2").value,"Main Hall");
+  assert.equal(resultBook.getWorksheet("Papers").getCell("F2").value,92.5);
 });
 test("schedule existing scored papers without losing marks; derive expected judges and reject venue/handler conflicts",()=>{
   const d = freshState();

@@ -73,7 +73,7 @@ assert.equal(after.results.poster.find(r=>r.code===token).count,1);
 const exportData=await send({action:"excel_results"},admin);
 const workbook=new ExcelJS.Workbook();
 await workbook.xlsx.load(Buffer.from(exportData.workbook,"base64"));
-assert.deepEqual(workbook.worksheets.map(s=>s.name),["Papers","Posters"]);
+assert.deepEqual(workbook.worksheets.map(s=>s.name),["Summary","Report guide","Papers","Posters","Sessions","Staff workload","Paper evaluations","Poster evaluations","Pending work","Rubrics"]);
 const fresh=randomBytes(24).toString("base64url");
 await send({action:"change_admin_password",password,newPassword:fresh,confirmPassword:fresh},admin);
 await send({action:"excel_results"},admin,401);

@@ -18,7 +18,7 @@ import {
   prepareHash,
   importRows,
 } from "../lib/domain.js";
-import { credentialsWorkbook, resultsWorkbook, excelRows, excelTemplate } from "../lib/workbook.js";
+import { credentialsWorkbook, conferenceWorkbook, excelRows, excelTemplate } from "../lib/workbook.js";
 const secureEqual = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
@@ -333,7 +333,7 @@ async function adminAction(d, p, session, user, ctx) {
       saveRubric(d, p);
       break;
     case "excel_results":
-      return {body:{workbook: await resultsWorkbook(publicState(d,user).results)}};
+      return {body:{workbook: await conferenceWorkbook(publicState(d,user),p.scope)}};
     case "excel_template":
       return { body: { ok: true, workbook: await excelTemplate(p.type) } };
     default:
